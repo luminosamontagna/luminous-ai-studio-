@@ -1,1 +1,348 @@
+ 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Luminosa AI Movie Studio</title>
+<style>
+*{box-sizing:border-box}
+body{
+margin:0;
+background:#090b10;
+color:#fff;
+font-family:Arial,sans-serif;
+}
+header{
+padding:30px 15px;
+text-align:center;
+background:linear-gradient(135deg,#080808,#252018);
+border-bottom:2px solid #d4af37;
+}
+h1{color:#d4af37;font-size:26px}
+h2{color:#d4af37;font-size:20px}
+header p{color:#bbb}
+main{max-width:900px;margin:auto;padding:16px}
+section{
+background:#141820;
+border:1px solid #30343d;
+border-radius:14px;
+padding:18px;
+margin-bottom:18px;
+}
+label{display:block;margin-top:14px;color:#ddd}
+input,textarea,select{
+width:100%;
+padding:13px;
+margin:8px 0;
+border:1px solid #41454e;
+border-radius:8px;
+background:#090b10;
+color:white;
+font-size:16px;
+}
+textarea{min-height:120px;resize:vertical}
+button{
+background:#d4af37;
+color:#111;
+border:0;
+border-radius:8px;
+padding:13px;
+margin:5px 0;
+font-size:15px;
+font-weight:bold;
+cursor:pointer;
+width:100%;
+}
+button.secondary{
+background:#292e38;
+color:white;
+}
+video{width:100%;border-radius:10px;background:black}
+footer{
+text-align:center;
+color:#999;
+padding:25px;
+font-size:12px;
+}
+#status{color:#d4af37}
+.scene{
+border-bottom:1px solid #444;
+padding:12px 0;
+}
+</style>
+</head>
+<body>
+
+<header>
+<div style="font-size:42px">🎬</div>
+<h1>LUMINOSA AI MOVIE STUDIO</h1>
+<p>Independent Cinematic Production Platform</p>
+<small>Version 1.0</small>
+</header>
+
+<main>
+
+<section>
+<h2>🎥 Movie Project</h2>
+
+<label>Movie Title</label>
+<input id="title" placeholder="Enter movie title">
+
+<label>Movie Genre</label>
+<select id="genre">
+<option>Biblical Adventure</option>
+<option>Science Fiction</option>
+<option>Animation</option>
+<option>Christian Inspiration</option>
+<option>Documentary</option>
+<option>Action</option>
+<option>Drama</option>
+<option>Fantasy</option>
+</select>
+
+<label>Visual Style</label>
+<select id="style">
+<option>Photorealistic Cinematic</option>
+<option>3D Animation</option>
+<option>Epic Historical</option>
+<option>Futuristic Science Fiction</option>
+<option>Fantasy Cinematic</option>
+</select>
+
+<label>Target Resolution</label>
+<select id="quality">
+<option>4K UHD</option>
+<option>1080p HD</option>
+<option>720p HD</option>
+</select>
+
+<label>Video Format</label>
+<select id="ratio">
+<option>9:16 Vertical</option>
+<option>16:9 Widescreen</option>
+<option>1:1 Square</option>
+</select>
+
+<label>Language</label>
+<select id="language">
+<option>English</option>
+<option>Amharic</option>
+<option>Afaan Oromo</option>
+<option>French</option>
+<option>Spanish</option>
+<option>Arabic</option>
+<option>Swahili</option>
+<option>Tigrinya</option>
+<option>Italian</option>
+</select>
+
+<label>Movie Script</label>
+<textarea id="script" placeholder="Write your movie story here..."></textarea>
+
+<button onclick="saveProject()">Save Project</button>
+<p id="status"></p>
+</section>
+
+<section>
+<h2>🎞️ Scene Builder</h2>
+<input id="sceneTitle" placeholder="Scene title">
+<textarea id="sceneText" placeholder="Describe characters, dialogue, action and location"></textarea>
+<button onclick="addScene()">Add Scene</button>
+<div id="scenes"></div>
+</section>
+
+<section>
+<h2>✨ Cinematic Prompt Builder</h2>
+<button onclick="generatePrompt()">Generate Cinematic Prompt</button>
+<textarea id="prompt" placeholder="Your cinematic production prompt will appear here"></textarea>
+<button class="secondary" onclick="copyPrompt()">Copy Prompt</button>
+</section>
+
+<section>
+<h2>🎬 Video Preview</h2>
+<input type="file" accept="video/*" onchange="previewVideo(event)">
+<video id="video" controls playsinline></video>
+</section>
+
+<section>
+<h2>📁 Production Export</h2>
+<button onclick="exportScript()">Export Movie Script</button>
+<button onclick="exportProject()">Export Complete Project</button>
+<button class="secondary" onclick="newProject()">New Movie Project</button>
+</section>
+
+</main>
+
+<footer>
+Luminosa AI Movie Studio<br>
+Independent Creative Production
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const fields = [
+"title","genre","style","quality",
+"ratio","language","script","prompt",
+"sceneTitle","sceneText"
+];
+let scenes = [];
+let videoURL;
+
+function projectData(){
+const data = {};
+fields.forEach(id => data[id] = $(id).value);
+data.scenes = scenes;
+return data;
+}
+
+function saveProject(){
+try{
+localStorage.setItem(
+"luminosaProject",
+JSON.stringify(projectData())
+);
+$("status").textContent = "Project saved successfully.";
+}catch(e){
+$("status").textContent = "Unable to save. Export your project instead.";
+}
+}
+
+function loadProject(){
+try{
+const saved = localStorage.getItem("luminosaProject");
+if(!saved)return;
+const data = JSON.parse(saved);
+fields.forEach(id=>{
+if(typeof data[id]==="string")$(id).value=data[id];
+});
+scenes=Array.isArray(data.scenes)?data.scenes:[];
+renderScenes();
+}catch(e){
+$("status").textContent="Saved project could not be loaded.";
+}
+}
+
+function addScene(){
+const title=$("sceneTitle").value.trim();
+const description=$("sceneText").value.trim();
+if(!description){
+alert("Please enter a scene description.");
+return;
+}
+scenes.push({
+title:title||"Untitled Scene",
+description:description
+});
+$("sceneTitle").value="";
+$("sceneText").value="";
+renderScenes();
+saveProject();
+}
+
+function renderScenes(){
+$("scenes").replaceChildren();
+scenes.forEach((scene,i)=>{
+const box=document.createElement("div");
+box.className="scene";
+const heading=document.createElement("strong");
+heading.textContent="Scene "+(i+1)+": "+scene.title;
+const p=document.createElement("p");
+p.textContent=scene.description;
+const remove=document.createElement("button");
+remove.className="secondary";
+remove.textContent="Remove Scene";
+remove.onclick=()=>{
+scenes.splice(i,1);
+renderScenes();
+saveProject();
+};
+box.append(heading,p,remove);
+$("scenes").appendChild(box);
+});
+}
+
+function generatePrompt(){
+const sceneList=scenes.map((s,i)=>
+"Scene "+(i+1)+": "+s.title+"\n"+s.description
+).join("\n\n");
+
+$("prompt").value=
+"Create a cinematic movie titled: "+$("title").value+
+"\nGenre: "+$("genre").value+
+"\nVisual style: "+$("style").value+
+"\nTarget resolution: "+$("quality").value+
+"\nAspect ratio: "+$("ratio").value+
+"\nLanguage: "+$("language").value+
+"\nUse cinematic lighting, consistent characters, natural movement, expressive dialogue, detailed environments and professional camera composition."+
+"\n\nSTORY:\n"+$("script").value+
+"\n\nSCENES:\n"+sceneList;
+saveProject();
+}
+
+async function copyPrompt(){
+try{
+await navigator.clipboard.writeText($("prompt").value);
+alert("Prompt copied.");
+}catch(e){
+$("prompt").focus();
+$("prompt").select();
+alert("Select and copy the prompt manually.");
+}
+}
+
+function previewVideo(event){
+const file=event.target.files[0];
+if(!file)return;
+if(videoURL)URL.revokeObjectURL(videoURL);
+videoURL=URL.createObjectURL(file);
+$("video").src=videoURL;
+}
+
+function downloadFile(name,content,type){
+const blob=new Blob([content],{type:type});
+const url=URL.createObjectURL(blob);
+const a=document.createElement("a");
+a.href=url;
+a.download=name;
+document.body.appendChild(a);
+a.click();
+a.remove();
+setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+function exportScript(){
+const text=$("title").value+"\n\n"+
+$("script").value+"\n\n"+
+scenes.map((s,i)=>
+"Scene "+(i+1)+": "+s.title+"\n"+s.description
+).join("\n\n");
+downloadFile("Luminosa-Movie-Script.txt",text,"text/plain");
+}
+
+function exportProject(){
+downloadFile(
+"Luminosa-Project.json",
+JSON.stringify(projectData(),null,2),
+"application/json"
+);
+}
+
+function newProject(){
+if(!confirm("Clear the current project? Export it first if needed."))return;
+["title","script","prompt","sceneTitle","sceneText"].forEach(id=>$(id).value="");
+scenes=[];
+renderScenes();
+saveProject();
+}
+
+fields.forEach(id=>{
+$(id).addEventListener("change",saveProject);
+});
+
+loadProject();
+</script>
+
+</body>
+</html>
 
