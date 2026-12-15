@@ -37,7 +37,7 @@ window.LuminosaVideoEngine = {
       quality: 6,
       scheduler: "UniPCMultistep",
       flow_shift: 3.0,
-      frame_multiplier: 16,
+      frame_multiplier: "16",
       safe_mode: true,
       auto_lora_enabled: false,
       video_component: true,
