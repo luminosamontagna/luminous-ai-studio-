@@ -130,3 +130,53 @@ renderClips();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
 })();
+
+/* Luminosa 6.1 - local sound production beta */
+(() => {
+'use strict';
+function mount(){
+if(document.getElementById('l61'))return;
+const p=document.createElement('section');p.id='l61';
+p.innerHTML='<h2>Audio & Movie Production - V6.1 Beta</h2><p class="hint">Use the silent timeline export or select a local video. Add recorded or imported narration and optional music. Files stay on this device. Export is real-time, up to 720p, for tests up to 3 minutes. Source video sound is not included.</p><label>Or choose local video<input id="l61-video" type="file" accept="video/*"></label><label>Narration audio<input id="l61-narr" type="file" accept="audio/*,.m4a,.wav,.mp3"></label><div class="row"><button id="l61-record" type="button">Record narration</button><button id="l61-stop" type="button" disabled>Stop recording</button></div><audio id="l61-audio" controls style="width:100%" hidden></audio><a id="l61-save" hidden>Save narration</a><label>Narration starts at (seconds)<input id="l61-offset" type="number" min="0" max="180" step="0.1" value="0"></label><label>Optional music or sound effects<input id="l61-music" type="file" accept="audio/*,.m4a,.wav,.mp3"></label><label>Music volume (0 to 100)<input id="l61-volume" type="number" min="0" max="100" value="15"></label><button id="l61-export" type="button">Export movie with sound</button><button id="l61-cancel" type="button" disabled>Cancel sound export</button><p id="l61-status" role="status" aria-live="polite">Choose narration or record your voice.</p><video id="l61-result" controls playsinline hidden></video><a id="l61-download" hidden>Download movie with sound</a>';
+(document.getElementById('lv6-output')?.closest('section')||document.querySelector('main').lastElementChild).after(p);
+const $=k=>document.getElementById('l61-'+k),msg=t=>{$('status').textContent=t;};
+let narr=null,narrURL='',outputURL='',mic=null,record=null,busy=false,cancel=false;
+const mime=(types)=>types.find(t=>MediaRecorder.isTypeSupported(t));
+function controls(){ $('record').disabled=busy||!!mic;$('stop').disabled=!record||record.state!=='recording';$('export').disabled=busy||!!mic;$('cancel').disabled=!busy;for(const k of ['video','narr','music','offset','volume'])$(k).disabled=busy||!!mic; }
+function setNarr(b){narr=b;if(narrURL)URL.revokeObjectURL(narrURL);narrURL=URL.createObjectURL(b);$('audio').src=narrURL;$('audio').hidden=false;$('save').href=narrURL;$('save').download='Luminosa-narration.'+(b.type.includes('mp4')?'m4a':b.type.includes('wav')?'wav':b.type.includes('mpeg')?'mp3':b.type.includes('webm')?'webm':b.name?.split('.').pop()||'audio');$('save').hidden=false;msg('Narration ready. Tap play to listen.');}
+$('narr').onchange=()=>{if($('narr').files[0])setNarr($('narr').files[0]);};
+$('record').onclick=async()=>{if(busy||mic)return;$('record').disabled=true;try{if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('Microphone recording unavailable. Use Voice Memos and import the audio file.');mic=await navigator.mediaDevices.getUserMedia({audio:true});const type=mime(['audio/mp4','audio/webm;codecs=opus','audio/webm']);record=new MediaRecorder(mic,type?{mimeType:type}:{});const parts=[];record.ondataavailable=e=>{if(e.data.size)parts.push(e.data);};record.onstop=()=>{const b=new Blob(parts,{type:record.mimeType||type||'audio/mp4'});mic?.getTracks().forEach(t=>t.stop());mic=null;record=null;if(b.size){$('narr').value='';setNarr(b);}else msg('Recording empty. Try again.');controls();};record.onerror=()=>{msg('Recording failed.');if(record?.state==='recording')record.stop();};record.start();controls();msg('Recording narration. Tap Stop recording when finished.');}catch(e){mic?.getTracks().forEach(t=>t.stop());mic=null;record=null;controls();msg(e.message);}};
+$('stop').onclick=()=>{if(record?.state==='recording')record.stop();};
+$('cancel').onclick=()=>{cancel=true;};
+$('export').onclick=async()=>{
+if(busy||mic)return;
+let ac,stream,rec,video,localURL,frame,timer;const nodes=[];
+try{
+const file=$('video').files[0],old=document.getElementById('lv6-output');
+if(!file&&(!old||old.hidden||!old.src))throw Error('First export a silent video in Movie Timeline, or choose a local video here.');
+const music=$('music').files[0];if(!narr&&!music)throw Error('Add narration or music first.');
+if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream||!(window.AudioContext||window.webkitAudioContext))throw Error('Sound export unsupported in this browser.');
+if([narr,music].some(b=>b&&b.size>25*1024*1024))throw Error('Use audio files under 25 MB.');
+busy=true;cancel=false;controls();$('audio').pause();old?.pause();msg('Preparing audio and video...');
+ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();if(ac.state!=='running')throw Error('Audio engine could not start. Tap Export again.');
+const dest=ac.createMediaStreamDestination();
+const tracks=[];for(const [b,gain,offset] of [[narr,1,Math.max(0,Number($('offset').value)||0)],[music,Math.max(0,Math.min(100,Number($('volume').value)||0))/100,0]])if(b){const buffer=await ac.decodeAudioData(await b.arrayBuffer());tracks.push({buffer,gain,offset});}
+video=document.createElement('video');video.muted=true;video.playsInline=true;video.preload='auto';video.src=file?(localURL=URL.createObjectURL(file)):old.src;
+await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('Video load timed out.')),15000);video.onloadeddata=()=>{clearTimeout(t);resolve();};video.onerror=()=>{clearTimeout(t);reject(Error('Video cannot be decoded.'));};if(video.readyState>=2){clearTimeout(t);resolve();}});
+if(!Number.isFinite(video.duration)||video.duration<=0||video.duration>180)throw Error('Choose a video between 0 and 180 seconds.');
+if(!video.videoWidth||!video.videoHeight)throw Error('Video dimensions unavailable.');
+if(tracks.every(t=>t.offset>=video.duration||t.gain===0))throw Error('Audio starts beyond the movie or volume is zero.');
+if(cancel)throw Error('Cancelled.');
+const canvas=document.createElement('canvas'),scale=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight),720/Math.min(video.videoWidth,video.videoHeight));canvas.width=Math.max(2,2*Math.floor(video.videoWidth*scale/2));canvas.height=Math.max(2,2*Math.floor(video.videoHeight*scale/2));const ctx=canvas.getContext('2d');ctx.drawImage(video,0,0,canvas.width,canvas.height);
+stream=canvas.captureStream(24);for(const t of dest.stream.getAudioTracks())stream.addTrack(t);
+const type=mime(['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']);if(!type)throw Error('No compatible audio/video encoder.');
+rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:2500000,audioBitsPerSecond:128000});const parts=[];rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data);};const done=new Promise((resolve,reject)=>{rec.onstop=()=>resolve(new Blob(parts,{type:rec.mimeType||type}));rec.onerror=e=>reject(e.error||Error('Encoding failed.'));});done.catch(()=>{});
+await video.play();if(cancel)throw Error('Cancelled.');rec.start(250);const now=ac.currentTime;for(const t of tracks){if(t.offset>=video.duration||!t.gain)continue;const n=ac.createBufferSource(),g=ac.createGain();n.buffer=t.buffer;g.gain.value=t.gain;n.connect(g);g.connect(dest);n.start(now+Math.max(0,t.offset-video.currentTime),Math.max(0,video.currentTime-t.offset));nodes.push(n);}
+await new Promise((resolve,reject)=>{function end(e){clearTimeout(timer);cancelAnimationFrame(frame);video.onended=null;e?reject(e):resolve();}function draw(){if(cancel)return end(Error('Cancelled.'));ctx.drawImage(video,0,0,canvas.width,canvas.height);msg('Exporting with sound: '+Math.floor(video.currentTime)+' / '+Math.ceil(video.duration)+' seconds. Keep this page visible.');if(video.ended)return end();frame=requestAnimationFrame(draw);}video.onended=()=>end();timer=setTimeout(()=>end(Error('Playback timed out.')),video.duration*1000+15000);draw();});
+rec.stop();const b=await done;if(!b.size)throw Error('Empty export.');if(outputURL)URL.revokeObjectURL(outputURL);outputURL=URL.createObjectURL(b);$('result').src=outputURL;$('result').hidden=false;$('download').href=outputURL;$('download').download='Luminosa-movie-with-sound.'+(b.type.includes('mp4')?'mp4':'webm');$('download').hidden=false;msg('Movie with sound exported. Play it to verify and save it. Audio longer than the video is cut at the end.');
+}catch(e){msg('Sound export: '+e.message);}finally{clearTimeout(timer);cancelAnimationFrame(frame);nodes.forEach(n=>{try{n.stop();}catch(e){}});if(video){video.pause();video.removeAttribute('src');video.load();}if(localURL)URL.revokeObjectURL(localURL);if(rec&&rec.state!=='inactive')rec.stop();stream?.getTracks().forEach(t=>t.stop());if(ac)await ac.close().catch(()=>{});busy=false;controls();}
+};
+controls();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
+})();
