@@ -180,3 +180,35 @@ controls();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
 })();
+
+/* Luminosa 6.2 - local AI voice beta */
+(() => {
+'use strict';
+function mount(){
+if(document.getElementById('l62'))return;
+const mixer=document.getElementById('l61');
+if(!mixer)return;
+const p=document.createElement('section');p.id='l62';
+p.innerHTML='<h2>AI Voice &amp; Character Dialogue - V6.2 Beta</h2><p class="hint">English AI speech, generated on this device using Kokoro. First use downloads the model and runtime (over 90 MB); Wi-Fi recommended. No account or paid API. Keep the page open. Start with one short line.</p><label>Character or narrator name<input id="l62-name" value="Narrator" maxlength="60"></label><label>Dialogue or narration<textarea id="l62-text" maxlength="400" placeholder="Enter a short English line"></textarea></label><button id="l62-copy" class="secondary" type="button">Use existing narration text</button><label>AI voice<select id="l62-voice"><option value="af_heart">Heart - US female</option><option value="af_bella">Bella - US female</option><option value="am_michael">Michael - US male</option><option value="am_adam">Adam - US male</option></select></label><label>Speech speed<input id="l62-speed" type="number" min="0.7" max="1.3" step="0.1" value="1"></label><button id="l62-generate" type="button">Generate AI voice</button><p id="l62-status" role="status" aria-live="polite">Ready. No model downloaded yet.</p><audio id="l62-player" controls hidden style="width:100%"></audio><a id="l62-save" hidden style="color:#d4af37">Download voice WAV</a><button id="l62-use" class="secondary" type="button" disabled>Use this voice in movie</button><p class="hint">One narration track at a time. Set its starting time in Audio &amp; Movie Production. Automatic lip sync is not included.</p>';
+mixer.before(p);
+const $=k=>document.getElementById('l62-'+k),msg=t=>{$('status').textContent=t;};
+let model=null,busy=false,file=null,href='';
+$('copy').onclick=()=>{$('text').value=(document.getElementById('lv6-narration')?.value||'').slice(0,400);};
+function controls(){for(const k of ['name','text','copy','voice','speed','generate'])$(k).disabled=busy;$('use').disabled=busy||!file;}
+$('generate').onclick=async()=>{
+if(busy)return;
+const text=$('text').value.trim();if(!text||text.length>400){msg('Enter 1 to 400 English characters.');return;}
+const name=$('name').value.trim().replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,50)||'Narrator';
+const voice=$('voice').value,speed=Math.min(1.3,Math.max(.7,Number($('speed').value)||1));
+busy=true;controls();$('player').pause();
+try{
+if(!model){msg('Loading local AI model. Keep this page visible and use Wi-Fi.');const {KokoroTTS}=await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js');model=await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'q8',device:'wasm'});}
+msg('Generating AI speech on this device...');const speech=await model.generate(text,{voice,speed});const blob=await speech.toBlob();if(!(blob instanceof Blob)||blob.size<44||blob.size>25*1024*1024)throw Error('Invalid audio result. Try a shorter line.');
+const next=new File([blob],name+'-'+voice+'.wav',{type:'audio/wav'});const nextURL=URL.createObjectURL(next);if(href)URL.revokeObjectURL(href);file=next;href=nextURL;$('player').src=href;$('player').hidden=false;$('save').href=href;$('save').download=file.name;$('save').hidden=false;msg('AI voice ready. Play it, download it or use it in your movie.');
+}catch(e){msg('AI voice failed: '+(e?.message||String(e))+'. Previous successful audio is preserved. You can still record or import narration.');}finally{busy=false;controls();}
+};
+$('use').onclick=()=>{if(!file||busy)return;const input=document.getElementById('l61-narr');if(!input||input.disabled){msg('Audio mixer busy or unavailable. Stop recording or export first.');return;}try{const dt=new DataTransfer();dt.items.add(file);input.files=dt.files;if(input.files.length!==1||input.files[0].size!==file.size)throw Error('File transfer unavailable');input.dispatchEvent(new Event('change',{bubbles:true}));mixer.scrollIntoView();msg('Voice transferred to audio mixer. Set narration start time there.');}catch(e){msg('Save the WAV and select it under Narration audio in the audio mixer.');}};
+controls();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
+})();
