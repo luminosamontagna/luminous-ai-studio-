@@ -53,7 +53,7 @@ const stages=[
 ['Voice Studio','Generate character voices and dialogue','l63'],
 ['Audio & Music Studio','Import music and mix dialogue','l61-music'],
 ['Movie Editor','Arrange clips in your timeline','lv6-list'],
-['Render Studio','Export movies with sound','l61-export'],
+['Render Studio','Check duration, add credits and export','l61-export'],
 ['Media Library','Save and reuse local media','l66'],
 ['Publishing Studio','Prepare your exported file for release','l69-publish'],
 ['Project Library','Open and back up project files','library'],
