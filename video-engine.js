@@ -42,7 +42,7 @@ function mount(){
 if(document.getElementById('luminosa-v6'))return;
 const panel=document.createElement('section');
 panel.id='luminosa-v6';
-panel.innerHTML=`<h2>AI Video Generation - Beta</h2>
+panel.innerHTML=`<h2>AI Visual Studio — V7.1 Beta</h2>
 <p class="hint">Experimental silent clips (0.5-5 seconds). Public Hugging Face provider; authentication, GPU quota and availability may prevent generation. No payment or API token is requested. Use family-friendly prompts and authorized, non-sensitive images.</p>
 <label>Saved character reference<select id="lv6-character"></select></label>
 <button class="secondary" id="lv6-refresh" type="button">Refresh characters and scenes</button>
@@ -58,7 +58,7 @@ panel.innerHTML=`<h2>AI Video Generation - Beta</h2>
 <video id="lv6-video" controls playsinline hidden></video>
 <a id="lv6-download" hidden target="_blank" rel="noopener noreferrer">Open / Save Generated Video</a>
 <button id="lv6-add-generated" class="secondary" type="button" hidden>Add generated clip to timeline</button>
-<button id="lv6-local-motion" class="secondary" type="button">Create local motion clip (no AI or upload)</button><p class="hint">Fallback: gently zoom a still image into a silent clip. Adds it to the timeline. Not AI character animation or lip sync.</p><p><a href="https://huggingface.co/spaces/zerogpu-aoti/wan2-2-fp8da-aoti-faster" target="_blank" rel="noopener noreferrer">Open provider demo if direct generation fails</a></p>`;
+<details open><summary>Local cinematic camera motion</summary><label>Camera motion<select id="lv6-motion-style"><option value="in">Slow push in</option><option value="out">Slow pull back</option><option value="left">Pan left</option><option value="right">Pan right</option><option value="up">Tilt up</option><option value="down">Tilt down</option><option value="still">Static shot</option></select></label><label>Local shot length (2–15 seconds)<input id="lv6-motion-length" type="number" min="2" max="15" step="1" value="5"></label><button id="lv6-local-motion" class="secondary" type="button">Create local motion clip (no AI or upload)</button><p class="hint">Renders a still image with a virtual camera move, then adds the silent shot to the timeline. This is not AI character animation or lip sync. Keep the app visible.</p></details><p><a href="https://huggingface.co/spaces/zerogpu-aoti/wan2-2-fp8da-aoti-faster" target="_blank" rel="noopener noreferrer">Open provider demo if direct generation fails</a></p>`;
 const voice=document.createElement('section');
 voice.innerHTML=`<h2>Voice &amp; Captions - V5</h2>
 <p class="hint">Preview narration using voices available in your browser. Playback only, not audio export. Caption times are based on planned scene durations.</p>
@@ -88,7 +88,7 @@ const style=document.createElement('style');
 style.textContent='#luminosa-v6 [hidden],main [id^="lv6-"][hidden]{display:none!important}main a[id^="lv6-"]{color:#e7c65a;overflow-wrap:anywhere}main button:disabled{opacity:.55}';
 document.head.append(style);
 const header=document.querySelector('header');
-if(header)for(const n of header.childNodes)if(n.nodeType===3)n.textContent=n.textContent.replace(/Version [\d.]+(?: Beta)?/,'Version 7.0 Beta');
+if(header)for(const n of header.childNodes)if(n.nodeType===3)n.textContent=n.textContent.replace(/Version [\d.]+(?: Beta)?/,'Version 7.1 Beta');
 const el=k=>document.getElementById('lv6-'+k);
 const image=el('image'),prompt=el('prompt'),consent=el('consent'),choice=el('character'),sceneChoice=el('scene'),thumb=el('thumb');
 let refs=[],shotRefs=[],thumbnailURL='',lastVideo='',clipList=[],playbackIndex=-1,playing=false,exportCancel=false,exporting=false,outURL='',projectKey='';
@@ -137,11 +137,12 @@ if(clipList.length)timelineStatus.textContent='Restored '+clipList.length+' save
 finally{timelineLoading=false;renderClips();}
 }
 el('ratio').addEventListener('change',()=>{void saveClips();});
+function cameraFrame(cw,ch,iw,ih,mode,t){t=Math.max(0,Math.min(1,t));const ease=t*t*(3-2*t);let zoom=1,px=.5,py=.5;if(mode==='in')zoom=1+.14*ease;else if(mode==='out')zoom=1.14-.14*ease;else if(['left','right','up','down'].includes(mode)){zoom=1.20;if(mode==='left')px=1-ease;if(mode==='right')px=ease;if(mode==='up')py=1-ease;if(mode==='down')py=ease;}const z=Math.max(cw/iw,ch/ih)*zoom,w=iw*z,h=ih*z;return{x:(cw-w)*px,y:(ch-h)*py,w,h};}
 let motionBusy=false;
 el('local-motion').onclick=async()=>{
 if(motionBusy||timelineLoading||exporting)return;
 const btn=el('local-motion'),status=el('status');let url='',stream,rec,frame,timer;
-motionBusy=true;btn.disabled=true;
+motionBusy=true;btn.disabled=true;el('motion-length').disabled=true;el('motion-style').disabled=true;
 try{
 if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)throw Error('Local motion recording unsupported.');
 const ref=choice.value!==''?refs[Number(choice.value)]:null;
@@ -151,16 +152,16 @@ if(clipList.length>=30)throw Error('Timeline full.');
 url=URL.createObjectURL(blob);const picture=new Image();
 await new Promise((resolve,reject)=>{picture.onload=resolve;picture.onerror=()=>reject(Error('Cannot open image'));picture.src=url;});
 const canvas=document.createElement('canvas');[canvas.width,canvas.height]=el('ratio').value.split(',').map(Number);
-const ctx=canvas.getContext('2d'),seconds=Math.min(8,Math.max(2,Number(el('duration').value)||4));
+const ctx=canvas.getContext('2d'),seconds=Math.min(15,Math.max(2,Number(el('motion-length').value)||5)),motion=el('motion-style').value;
 const mime=['video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));if(!mime)throw Error('No compatible encoder.');
-function draw(t){const z=Math.max(canvas.width/picture.naturalWidth,canvas.height/picture.naturalHeight)*(1+.10*t);const w=picture.naturalWidth*z,h=picture.naturalHeight*z;ctx.fillStyle='black';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(picture,(canvas.width-w)/2,(canvas.height-h)/2,w,h);}
+function draw(t){const g=cameraFrame(canvas.width,canvas.height,picture.naturalWidth,picture.naturalHeight,motion,t);ctx.fillStyle='black';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(picture,g.x,g.y,g.w,g.h);}
 draw(0);stream=canvas.captureStream(24);rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000});const chunks=[];
 const done=new Promise((resolve,reject)=>{rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};rec.onstop=()=>resolve(new Blob(chunks,{type:rec.mimeType||mime}));rec.onerror=e=>reject(e.error||Error('Recording failed'));});done.catch(()=>{});
 rec.start(250);const start=performance.now();status.textContent='Creating motion clip. Keep the page visible.';
 await new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('Motion recording timed out.')),seconds*1000+10000);function tick(now){const t=Math.min(1,(now-start)/(seconds*1000));draw(t);if(t>=1){clearTimeout(timer);resolve();}else frame=requestAnimationFrame(tick);}frame=requestAnimationFrame(tick);});
 rec.stop();const clip=await done;if(!clip.size)throw Error('Empty clip');
-addClip(clip,'Local-motion-'+(clipList.length+1)+(clip.type.includes('mp4')?'.mp4':'.webm'));await saveClips();timelineStatus.textContent='Local motion clip added.';status.textContent='Local motion clip ready in Movie Timeline. No image was uploaded.';
-}catch(e){status.textContent='Local motion: '+e.message;}finally{clearTimeout(timer);cancelAnimationFrame(frame);if(rec&&rec.state!=='inactive')rec.stop();stream?.getTracks().forEach(t=>t.stop());if(url)URL.revokeObjectURL(url);motionBusy=false;btn.disabled=false;}
+addClip(clip,'Local-'+motion+'-'+(clipList.length+1)+(clip.type.includes('mp4')?'.mp4':'.webm'));await saveClips();timelineStatus.textContent='Local motion clip added.';status.textContent='Local motion clip ready in Movie Timeline. No image was uploaded.';
+}catch(e){status.textContent='Local motion: '+e.message;}finally{clearTimeout(timer);cancelAnimationFrame(frame);if(rec&&rec.state!=='inactive')rec.stop();stream?.getTracks().forEach(t=>t.stop());if(url)URL.revokeObjectURL(url);motionBusy=false;btn.disabled=false;el('motion-length').disabled=false;el('motion-style').disabled=false;}
 };
 function stopPlayback(){playing=false;playbackIndex=-1;player.pause();player.removeAttribute('src');player.load();player.hidden=true;}
 let checkingTimeline=false;
@@ -409,6 +410,62 @@ $('import').onchange=async()=>{if(busy)return;busy=true;controls();try{for(const
 $('capture').onclick=async()=>{if(busy)return;busy=true;controls();try{const key=$('source').value,a=document.getElementById(key);if(!a||a.hidden||!a.src)throw Error('Create the selected output first.');const url=new URL(a.src);if(url.protocol!=='blob:'&&(key!=='lv6-video'||url.origin!=='https://zerogpu-aoti-wan2-2-fp8da-aoti-faster.hf.space'))throw Error('Unsupported output source.');const r=await fetch(url.href,{credentials:'omit'});if(!r.ok)throw Error('Output unavailable. Download and import manually.');const b=await r.blob(),kind=a.tagName==='VIDEO'?'video':'audio';if(b.type&&!b.type.startsWith(kind+'/')&&b.type!=='application/octet-stream')throw Error('Unexpected media response.');const links={'l62-player':'l62-save','l63-player':'l63-save','l61-audio':'l61-save','lv6-output':'lv6-output-link','l61-result':'l61-download'};const name=document.getElementById(links[key]||'')?.download||'Luminosa-'+key+'-'+Date.now()+'.'+ext(b,kind);await save(b,name,kind);msg(info());}catch(e){msg(e.message);}finally{busy=false;controls();}};
 controls();
 (async()=>{try{if(!window.indexedDB)throw Error('Storage unavailable');db=await new Promise((resolve,reject)=>{const q=indexedDB.open('luminosa-library-v66',1);q.onupgradeneeded=()=>{if(!q.result.objectStoreNames.contains('media'))q.result.createObjectStore('media',{keyPath:'id'});};q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);q.onblocked=()=>reject(Error('Storage blocked'));});items=await readAll();render();msg(info());}catch(e){db=null;msg('Library unavailable. Download important media directly.');}finally{busy=false;controls();}})();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
+})();
+
+/* Luminosa V7.1 — project-specific visual storyboard */
+(()=>{
+'use strict';
+function imagePrompt(scene,cast,style,ratio){
+return ['Create a single cinematic still image, not a collage or a video.','Visual style: '+style+'. Aspect ratio: '+ratio+'.','Scene: '+scene.title+'. '+scene.description,scene.camera?'Camera: '+scene.camera:'',scene.effects?'Lighting and effects: '+scene.effects:'',cast.length?'Character continuity (use the same reference appearance if available):\n'+cast.map(c=>c.name+': '+c.description).join('\n'):'','Natural proportions, coherent lighting, consistent clothing, no watermarks or captions. Family-friendly cinematic composition.'].filter(Boolean).join('\n\n');
+}
+function mount(){
+const target=document.getElementById('luminosa-v6');if(!target||document.getElementById('l71-storyboard'))return;
+const panel=document.createElement('details');panel.id='l71-storyboard';panel.open=true;
+panel.innerHTML='<summary>Scene Storyboard &amp; Image Studio — V7.1</summary><p class="hint">Prepare consistent still-image prompts, import scene artwork and reuse it as video input. Images are saved for the current project in this browser. This tool does not generate images from text; create the still with your chosen image tool or use your own artwork. No uploads until you separately authorize AI video generation.</p><button type="button" class="secondary" id="l71-refresh">Refresh project scenes and cast</button><label>Storyboard scene<select id="l71-scene"></select></label><div id="l71-cast"></div><button type="button" id="l71-prepare">Prepare still-image prompt</button><textarea id="l71-prompt" rows="7" placeholder="Your scene image prompt"></textarea><button type="button" class="secondary" id="l71-copy">Copy image prompt</button><label>Import artwork for selected scene<input id="l71-import" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><p class="hint">Up to 40 saved images across projects, 100 MB total, 10 MB per image. Back up important images separately.</p><p id="l71-status" role="status" aria-live="polite">Opening storyboard storage…</p><div id="l71-list"></div>';
+target.querySelector('h2').after(panel);
+const q=k=>document.getElementById('l71-'+k),msg=t=>q('status').textContent=t;
+let db=null,busy=true,project='',items=[],urls=[],selectedCast=new Set(),shotList=[];
+const maxFile=10000000,totalCap=100*1048576;
+const pid=()=>String(id);
+function controls(){q('import').disabled=busy||!db||!q('scene').value;q('refresh').disabled=busy;for(const b of q('list').querySelectorAll('button'))b.disabled=busy;}
+function revoke(){for(const u of urls)URL.revokeObjectURL(u);urls=[];}
+function readAll(){return new Promise((resolve,reject)=>{const tx=db.transaction('images','readonly'),r=tx.objectStore('images').getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);tx.onabort=()=>reject(tx.error);});}
+function selectedScene(){const n=Number(q('scene').value)-1;return q('scene').value&&shotList[n]?shotList[n]:null;}
+function refreshOptions(reset=false){
+const old=q('scene').value;shotList=scenes.map(s=>({...s}));q('scene').replaceChildren(new Option('Select a saved scene',''));shotList.forEach((s,i)=>q('scene').add(new Option((i+1)+'. '+s.title,String(i+1))));if(!reset&&shotList[Number(old)-1])q('scene').value=old;else if(shotList.length)q('scene').value='1';
+if(reset){selectedCast=new Set(characters.map((_,i)=>i));q('prompt').value='';}
+q('cast').replaceChildren();const title=document.createElement('p');title.textContent='Include character profiles in the prompt:';q('cast').append(title);
+characters.forEach((c,i)=>{const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.style.width='auto';check.checked=selectedCast.has(i);check.onchange=()=>{if(check.checked)selectedCast.add(i);else selectedCast.delete(i);};label.append(check,document.createTextNode(' '+c.name));q('cast').append(label);});
+if(!characters.length){const p=document.createElement('p');p.className='hint';p.textContent='Add characters in Character Studio first, if needed.';q('cast').append(p);}
+controls();
+}
+function render(){revoke();q('list').replaceChildren();const p=pid();for(const item of items.filter(x=>x.project===p).sort((a,b)=>b.created-a.created)){
+const row=document.createElement('div');row.className='item';const img=document.createElement('img');img.className='reference';img.alt=item.sceneTitle+' storyboard image';img.style.maxHeight='180px';const url=URL.createObjectURL(item.blob);urls.push(url);img.src=url;const label=document.createElement('p');label.textContent=item.sceneTitle+' — '+item.name;row.append(img,label);
+const buttons=[['Use image for video',()=>useImage(item)],['Download image',()=>{const a=document.createElement('a');a.href=url;a.download=item.name;document.body.append(a);a.click();a.remove();}],['Remove saved image',async()=>{if(!confirm('Remove this storyboard copy? Original files are unchanged.'))return;await transaction(store=>store.delete(item.id));items=await readAll();render();msg('Storyboard image removed.');}]];
+for(const [name,action] of buttons){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=name;b.onclick=async()=>{if(busy)return;busy=true;controls();try{await action();}catch(e){msg(e.message);}finally{busy=false;controls();}};row.append(b);}q('list').append(row);}
+if(!q('list').children.length){const p=document.createElement('p');p.className='hint';p.textContent='No saved artwork for this project yet.';q('list').append(p);}controls();}
+function transaction(action){return new Promise((resolve,reject)=>{const tx=db.transaction('images','readwrite');try{action(tx.objectStore('images'),tx);}catch(e){tx.abort();reject(e);}tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('Storyboard storage limit reached or write failed.'));});}
+async function add(file,scene,projectId){
+if(!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size||file.size>maxFile)throw Error('Choose a JPEG, PNG or WebP under 10 MB.');
+const url=URL.createObjectURL(file);try{const im=new Image();im.src=url;await im.decode();if(!im.naturalWidth||!im.naturalHeight)throw Error('Invalid image.');}finally{URL.revokeObjectURL(url);}
+const item={id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2),project:projectId,sceneTitle:scene.title,description:scene.description,name:file.name.slice(0,160),blob:file,created:Date.now()};
+await transaction((store,tx)=>{const r=store.getAll();r.onsuccess=()=>{const all=r.result;if(all.length>=40||all.reduce((sum,x)=>sum+x.blob.size,0)+file.size>totalCap){tx.abort();return;}store.put(item);};});
+}
+function useImage(item){
+if(item.project!==pid())throw Error('Project changed. Refresh storyboard.');
+const input=document.getElementById('lv6-image');if(!input||input.disabled)throw Error('Video input unavailable.');
+try{const dt=new DataTransfer();dt.items.add(new File([item.blob],item.name,{type:item.blob.type}));input.files=dt.files;if(input.files.length!==1||input.files[0].size!==item.blob.size)throw Error('Transfer failed.');input.dispatchEvent(new Event('change',{bubbles:true}));}catch(e){throw Error('Download the image and choose it in the AI Video image input manually.');}
+document.getElementById('lv6-prompt').value=item.description;document.getElementById('lv6-consent').checked=false;msg('Artwork and scene direction transferred. Choose AI video or local camera motion below.');input.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function sync(force=false){if(busy)return;const p=pid();if(force||project!==p){const changed=project!==p;project=p;refreshOptions(changed||force);render();if(db)msg('Storyboard for '+(document.getElementById('title').value||'Untitled project')+'.');}}
+q('refresh').onclick=()=>sync(true);q('scene').onchange=()=>{q('prompt').value='';controls();};
+q('prepare').onclick=()=>{const scene=selectedScene();if(!scene){msg('Save a scene in Scene Director, then refresh.');return;}q('prompt').value=imagePrompt(scene,characters.filter((_,i)=>selectedCast.has(i)),document.getElementById('style').value,document.getElementById('ratio').value);msg('Image prompt ready. Copy it to your image creation tool.');};
+q('copy').onclick=async()=>{if(!q('prompt').value.trim())return;try{await navigator.clipboard.writeText(q('prompt').value);msg('Image prompt copied.');}catch(e){q('prompt').focus();q('prompt').select();msg('Select and copy the prompt manually.');}};
+q('import').onchange=async()=>{if(busy)return;const scene=selectedScene(),projectId=pid(),files=Array.from(q('import').files);if(!scene||!files.length)return;busy=true;controls();try{for(const file of files)await add(file,scene,projectId);items=await readAll();render();msg(files.length+' image(s) saved in the storyboard.');}catch(e){try{items=await readAll();render();}catch(_){}msg(e.message+' Earlier images may already be saved.');}finally{q('import').value='';busy=false;controls();sync();}};
+document.addEventListener('click',()=>queueMicrotask(()=>sync()));document.getElementById('importer')?.addEventListener('change',()=>setTimeout(()=>sync(),500));
+controls();(async()=>{try{db=await new Promise((resolve,reject)=>{const r=indexedDB.open('luminosa-storyboard-v71',1);r.onupgradeneeded=()=>r.result.createObjectStore('images',{keyPath:'id'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('Storage blocked.'));});items=await readAll();}catch(e){db=null;msg('Storyboard storage unavailable. You can still prepare image prompts and import images directly in AI Visual Studio.');}finally{busy=false;sync(true);}})();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
 })();
