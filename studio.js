@@ -50,6 +50,7 @@ const stages=[
 ['Character Studio','Manage appearance and references','characterName'],
 ['Scene Director','Plan shots and camera directions','sceneTitle'],
 ['AI Visual Studio','Text-to-image beta, storyboard and AI clips','luminosa-v6'],
+['Hybrid Director','Queue and save approved AI video shots','l74-queue'],
 ['Voice Studio','Generate character voices and dialogue','l63'],
 ['Audio & Music Studio','Import music and mix dialogue','l61-music'],
 ['Movie Editor','Arrange clips in your timeline','lv6-list'],

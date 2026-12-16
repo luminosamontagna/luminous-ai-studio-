@@ -42,7 +42,7 @@ function mount(){
 if(document.getElementById('luminosa-v6'))return;
 const panel=document.createElement('section');
 panel.id='luminosa-v6';
-panel.innerHTML=`<h2>AI Visual Studio — V7.3 Beta</h2>
+panel.innerHTML=`<h2>AI Visual Studio — V7.4 Beta</h2>
 <p class="hint">Experimental silent clips (0.5-5 seconds). Public Hugging Face provider; authentication, GPU quota and availability may prevent generation. No payment or API token is requested. Use family-friendly prompts and authorized, non-sensitive images.</p>
 <label>Saved character reference<select id="lv6-character"></select></label>
 <button class="secondary" id="lv6-refresh" type="button">Refresh characters and scenes</button>
@@ -51,7 +51,7 @@ panel.innerHTML=`<h2>AI Visual Studio — V7.3 Beta</h2>
 <label>Scene<select id="lv6-scene"></select></label>
 <button class="secondary" id="lv6-use" type="button">Use selected scene as motion prompt</button>
 <label>Motion prompt<textarea id="lv6-prompt" placeholder="Describe movement in a single short shot."></textarea></label>
-<label>Duration (seconds)<input id="lv6-duration" type="number" min="0.5" max="5" step="0.1" value="2"></label>
+<label>Duration (seconds)<input id="lv6-duration" type="number" min="0.5" max="5" step="0.1" value="2"></label><button class="secondary" id="lv6-queue-add" type="button">Add current shot to production queue</button><p id="lv6-queue-add-status" class="hint" role="status"></p>
 <label><input id="lv6-consent" type="checkbox" style="width:auto"> I authorize sending this selected image and prompt to the third-party provider.</label>
 <label><input id="lv6-auto-save" type="checkbox" style="width:auto" checked> Automatically add and save successful AI clips to the shared movie timeline on this device</label><p class="hint">Keep the app open until local saving is confirmed. Turn this off if you want to review clips before adding them. Download important videos as backups.</p><button id="lv6-generate" type="button">Generate Test Video</button>
 <p id="lv6-status" role="status" aria-live="polite">Ready for a test.</p>
@@ -70,7 +70,7 @@ voice.innerHTML=`<h2>Voice &amp; Captions - V5</h2>
 <button id="lv6-srt" type="button">Export planned scene captions (.srt)</button>
 <p id="lv6-voice-status" role="status"></p>`;
 const timeline=document.createElement('section');
-timeline.innerHTML=`<h2>Movie Timeline - V7.3 Beta</h2>
+timeline.innerHTML=`<h2>Movie Timeline - V7.4 Beta</h2>
 <p class="hint">Import short clips, arrange them and export a silent combined video if your browser supports recording. Clips and their order save locally in this browser when storage is available. This is one shared movie draft, not a separate timeline for each project. Keep original files as backups. Export is 720p, not 4K, without audio or captions. Keep the app visible during export.</p>
 <p id="lv6-storage-status" role="status" aria-live="polite">Opening local clip storage...</p><label>Add local video clips<input id="lv6-clips" type="file" accept="video/*" multiple></label><div id="lv6-list"></div>
 <video id="lv6-play" controls playsinline hidden></video>
@@ -88,10 +88,10 @@ const style=document.createElement('style');
 style.textContent='#luminosa-v6 [hidden],main [id^="lv6-"][hidden]{display:none!important}main a[id^="lv6-"]{color:#e7c65a;overflow-wrap:anywhere}main button:disabled{opacity:.55}';
 document.head.append(style);
 const header=document.querySelector('header');
-if(header)for(const n of header.childNodes)if(n.nodeType===3)n.textContent=n.textContent.replace(/Version [\d.]+(?: Beta)?/,'Version 7.3 Beta');
+if(header)for(const n of header.childNodes)if(n.nodeType===3)n.textContent=n.textContent.replace(/Version [\d.]+(?: Beta)?/,'Version 7.4 Beta');
 const el=k=>document.getElementById('lv6-'+k);
 const image=el('image'),prompt=el('prompt'),consent=el('consent'),choice=el('character'),sceneChoice=el('scene'),thumb=el('thumb');
-let refs=[],shotRefs=[],thumbnailURL='',lastVideo='',clipList=[],playbackIndex=-1,playing=false,exportCancel=false,exporting=false,outURL='',projectKey='',lastJob=null,copyingGenerated=false,generatingVideo=false,localVideoURL='';
+let refs=[],shotRefs=[],thumbnailURL='',lastVideo='',clipList=[],playbackIndex=-1,playing=false,exportCancel=false,exporting=false,outURL='',projectKey='',lastJob=null,copyingGenerated=false,generatingVideo=false,localVideoURL='',batchActive=false;
 function currentProject(){return typeof id==='undefined'?'':String(id);}
 function clearResult(){lastVideo='';lastJob=null;if(localVideoURL)URL.revokeObjectURL(localVideoURL);localVideoURL='';el('auto-status').textContent='';el('video').pause();el('video').removeAttribute('src');el('video').load();el('video').hidden=true;el('download').hidden=true;el('download').removeAttribute('href');el('download').removeAttribute('download');el('add-generated').hidden=true;}
 function showThumb(){if(thumbnailURL)URL.revokeObjectURL(thumbnailURL);thumbnailURL='';const ref=choice.value!==''?refs[Number(choice.value)]:null;if(ref)thumb.src=ref.image;else if(image.files[0]){thumbnailURL=URL.createObjectURL(image.files[0]);thumb.src=thumbnailURL;}else thumb.removeAttribute('src');thumb.hidden=!thumb.hasAttribute('src');consent.checked=false;}
@@ -107,7 +107,7 @@ el('use').onclick=()=>{const s=sceneChoice.value!==''?shotRefs[Number(sceneChoic
 el('open-timeline').onclick=()=>el('list').closest('section').scrollIntoView({behavior:'smooth',block:'start'});
 el('generate').onclick=async()=>{
 const btn=el('generate'),status=el('status'),project=currentProject();
-if(generatingVideo||copyingGenerated)return;
+if(generatingVideo||copyingGenerated||batchActive)return;
 generatingVideo=true;btn.disabled=true;el('auto-save').disabled=true;updateGeneratedButton();
 try{
 if(!consent.checked)throw Error('Confirm upload permission first.');
@@ -161,7 +161,7 @@ el('ratio').addEventListener('change',()=>{void saveClips();});
 function cameraFrame(cw,ch,iw,ih,mode,t){t=Math.max(0,Math.min(1,t));const ease=t*t*(3-2*t);let zoom=1,px=.5,py=.5;if(mode==='in')zoom=1+.14*ease;else if(mode==='out')zoom=1.14-.14*ease;else if(['left','right','up','down'].includes(mode)){zoom=1.20;if(mode==='left')px=1-ease;if(mode==='right')px=ease;if(mode==='up')py=1-ease;if(mode==='down')py=ease;}const z=Math.max(cw/iw,ch/ih)*zoom,w=iw*z,h=ih*z;return{x:(cw-w)*px,y:(ch-h)*py,w,h};}
 let motionBusy=false;
 el('local-motion').onclick=async()=>{
-if(motionBusy||timelineLoading||exporting)return;
+if(motionBusy||timelineLoading||exporting||batchActive)return;
 const btn=el('local-motion'),status=el('status');let url='',stream,rec,frame,timer;
 motionBusy=true;btn.disabled=true;el('motion-length').disabled=true;el('motion-style').disabled=true;
 try{
@@ -192,18 +192,18 @@ try{await new Promise((resolve,reject)=>{const timer=setTimeout(()=>finish(Error
 if(!Number.isFinite(v.duration)||v.duration<=0)throw Error('Clip duration unavailable.');return v.duration;
 }finally{v.removeAttribute('src');v.load();}
 }
-function renderClips(){const list=el('list');list.replaceChildren();clipList.forEach((c,i)=>{const row=document.createElement('div');row.className='item';const label=document.createElement('p');label.textContent=`${i+1}. ${c.name}`;row.append(label);const actions=document.createElement('div');actions.className='row';for(const [title,fn,disabled] of [['Up',()=>swap(i,-1),i===0],['Down',()=>swap(i,1),i===clipList.length-1],['Remove',()=>{stopPlayback();URL.revokeObjectURL(c.url);clipList.splice(i,1);renderClips();void saveClips();},false]]){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=title;b.disabled=exporting||timelineLoading||disabled;b.onclick=fn;actions.append(b);}row.append(actions);const save=document.createElement('a');save.href=c.url;save.download=c.name;save.textContent='Save original clip';save.style.color='#d4af37';row.append(save);list.append(row);});el('export').disabled=timelineLoading||exporting||!clipList.length;el('play-all').disabled=timelineLoading||exporting||!clipList.length;el('clips').disabled=timelineLoading||exporting;el('ratio').disabled=timelineLoading||exporting;updateGeneratedButton();el('cancel').disabled=!exporting;el('inspect').disabled=timelineLoading||exporting||checkingTimeline||!clipList.length;el('inspect-status').textContent='Timeline changed or refreshed. Check clip lengths before exporting.';}
+function renderClips(){const list=el('list');list.replaceChildren();clipList.forEach((c,i)=>{const row=document.createElement('div');row.className='item';const label=document.createElement('p');label.textContent=`${i+1}. ${c.name}`;row.append(label);const actions=document.createElement('div');actions.className='row';for(const [title,fn,disabled] of [['Up',()=>swap(i,-1),i===0],['Down',()=>swap(i,1),i===clipList.length-1],['Remove',()=>{stopPlayback();URL.revokeObjectURL(c.url);clipList.splice(i,1);renderClips();void saveClips();},false]]){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=title;b.disabled=exporting||timelineLoading||batchActive||disabled;b.onclick=fn;actions.append(b);}row.append(actions);const save=document.createElement('a');save.href=c.url;save.download=c.name;save.textContent='Save original clip';save.style.color='#d4af37';row.append(save);list.append(row);});el('export').disabled=timelineLoading||exporting||batchActive||!clipList.length;el('play-all').disabled=timelineLoading||exporting||batchActive||!clipList.length;el('clips').disabled=timelineLoading||exporting||batchActive;el('ratio').disabled=timelineLoading||exporting||batchActive;updateGeneratedButton();el('cancel').disabled=!exporting;el('inspect').disabled=timelineLoading||exporting||batchActive||checkingTimeline||!clipList.length;el('inspect-status').textContent='Timeline changed or refreshed. Check clip lengths before exporting.';}
 function swap(i,delta){stopPlayback();[clipList[i],clipList[i+delta]]=[clipList[i+delta],clipList[i]];renderClips();void saveClips();}
 function addClip(file,name,generatedId=null){if(exporting||timelineLoading)throw Error('Movie timeline busy.');if(clipList.length>=30)throw Error('Maximum 30 clips per draft.');if(!(file instanceof Blob)||!file.size||file.size>clipLimit)throw Error('Choose a nonempty clip under 100 MB.');if(clipList.reduce((n,c)=>n+c.blob.size,0)+file.size>totalLimit)throw Error('Movie draft exceeds 250 MB. Save originals and remove unused clips.');clipList.push({name,blob:file,url:URL.createObjectURL(file),generatedId,persisted:false});renderClips();}
-el('clips').onchange=()=>{try{for(const f of el('clips').files)addClip(f,f.name);timelineStatus.textContent=`${clipList.length} clip(s) in timeline.`;}catch(e){timelineStatus.textContent=e.message;}el('clips').value='';void saveClips();};
+el('clips').onchange=()=>{if(batchActive){el('clips').value='';return;}try{for(const f of el('clips').files)addClip(f,f.name);timelineStatus.textContent=`${clipList.length} clip(s) in timeline.`;}catch(e){timelineStatus.textContent=e.message;}el('clips').value='';void saveClips();};
 function findGenerated(list,jobId){return list.find(c=>c.generatedId===jobId);}
 function updateGeneratedButton(){
 const saved=lastJob&&findGenerated(clipList,lastJob.id);
 el('add-generated').textContent=saved?(saved.persisted?'Already saved to timeline':'Retry saving timeline'):'Add generated clip to timeline';
-el('add-generated').disabled=timelineLoading||exporting||copyingGenerated||generatingVideo||!lastJob||!!saved?.persisted;
+el('add-generated').disabled=timelineLoading||exporting||batchActive||copyingGenerated||generatingVideo||!lastJob||!!saved?.persisted;
 }
 async function saveGenerated(job){
-if(!job||copyingGenerated)return;
+if(!job||copyingGenerated||batchActive)return;
 const active=()=>lastJob===job&&currentProject()===job.project;
 const msg=t=>{if(active())el('auto-status').textContent=t;};
 copyingGenerated=true;el('generate').disabled=true;updateGeneratedButton();
@@ -237,13 +237,130 @@ finally{clearTimeout(timer);copyingGenerated=false;el('generate').disabled=gener
 el('add-generated').onclick=()=>saveGenerated(lastJob);
 
 async function playNext(){if(!playing)return;playbackIndex++;if(playbackIndex>=clipList.length){playing=false;timelineStatus.textContent='Timeline playback finished.';return;}player.hidden=false;player.src=clipList[playbackIndex].url;try{await player.play();}catch(e){playing=false;timelineStatus.textContent='Playback blocked. Tap the video play button.';}}
-player.onended=playNext;el('play-all').onclick=()=>{stopPlayback();playing=true;playNext();};
-el('inspect').onclick=async()=>{if(checkingTimeline||exporting||timelineLoading||!clipList.length)return;checkingTimeline=true;el('inspect').disabled=true;const snapshot=clipList.slice();try{let total=0;for(let i=0;i<snapshot.length;i++){el('inspect-status').textContent='Checking clip '+(i+1)+' of '+snapshot.length+'…';total+=await clipSeconds(snapshot[i].url);}if(snapshot.length!==clipList.length||snapshot.some((c,i)=>c!==clipList[i]))throw Error('Timeline changed. Check again.');el('inspect-status').textContent=snapshot.length+' clips • '+total.toFixed(1)+' seconds of source footage. '+(total>180?'Over the 180-second sound export limit; shorten the timeline.':'Compare with your dialogue duration before export. Actual rendered duration may vary slightly.');}catch(e){el('inspect-status').textContent=e.message;}finally{checkingTimeline=false;el('inspect').disabled=timelineLoading||exporting||!clipList.length;}};
+player.onended=playNext;el('play-all').onclick=()=>{if(batchActive)return;stopPlayback();playing=true;playNext();};
+el('inspect').onclick=async()=>{if(checkingTimeline||exporting||timelineLoading||batchActive||!clipList.length)return;checkingTimeline=true;el('inspect').disabled=true;const snapshot=clipList.slice();try{let total=0;for(let i=0;i<snapshot.length;i++){el('inspect-status').textContent='Checking clip '+(i+1)+' of '+snapshot.length+'…';total+=await clipSeconds(snapshot[i].url);}if(snapshot.length!==clipList.length||snapshot.some((c,i)=>c!==clipList[i]))throw Error('Timeline changed. Check again.');el('inspect-status').textContent=snapshot.length+' clips • '+total.toFixed(1)+' seconds of source footage. '+(total>180?'Over the 180-second sound export limit; shorten the timeline.':'Compare with your dialogue duration before export. Actual rendered duration may vary slightly.');}catch(e){el('inspect-status').textContent=e.message;}finally{checkingTimeline=false;el('inspect').disabled=timelineLoading||exporting||!clipList.length;}};
 el('cancel').onclick=()=>{exportCancel=true;};
-el('export').onclick=async()=>{if(exporting||motionBusy||!clipList.length)return;if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){timelineStatus.textContent='This browser cannot export combined videos. Timeline playback remains available.';return;}stopPlayback();exporting=true;exportCancel=false;renderClips();const snapshot=[...clipList];const canvas=document.createElement('canvas');[canvas.width,canvas.height]=el('ratio').value.split(',').map(Number);const ctx=canvas.getContext('2d');let recorder,stream,source,done;try{const mime=['video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));if(!mime)throw Error('No supported video encoder.');stream=canvas.captureStream(24);recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000});const chunks=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};done=new Promise((resolve,reject)=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:recorder.mimeType||mime}));recorder.onerror=e=>reject(e.error||Error('Encoding failed.'));});done.catch(()=>{});ctx.fillStyle='black';ctx.fillRect(0,0,canvas.width,canvas.height);recorder.start(500);
+el('export').onclick=async()=>{if(exporting||motionBusy||batchActive||!clipList.length)return;if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){timelineStatus.textContent='This browser cannot export combined videos. Timeline playback remains available.';return;}stopPlayback();exporting=true;exportCancel=false;renderClips();const snapshot=[...clipList];const canvas=document.createElement('canvas');[canvas.width,canvas.height]=el('ratio').value.split(',').map(Number);const ctx=canvas.getContext('2d');let recorder,stream,source,done;try{const mime=['video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));if(!mime)throw Error('No supported video encoder.');stream=canvas.captureStream(24);recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000});const chunks=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};done=new Promise((resolve,reject)=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:recorder.mimeType||mime}));recorder.onerror=e=>reject(e.error||Error('Encoding failed.'));});done.catch(()=>{});ctx.fillStyle='black';ctx.fillRect(0,0,canvas.width,canvas.height);recorder.start(500);
 for(let i=0;i<snapshot.length;i++){if(exportCancel)throw Error('Export cancelled.');timelineStatus.textContent=`Recording clip ${i+1} of ${snapshot.length} in real time...`;source=document.createElement('video');source.muted=true;source.playsInline=true;source.preload='auto';source.src=snapshot[i].url;await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Clip loading timed out.')),15000);source.onloadeddata=()=>{clearTimeout(timer);resolve();};source.onerror=()=>{clearTimeout(timer);reject(Error('Unsupported clip: '+snapshot[i].name));};if(source.readyState>=2){clearTimeout(timer);resolve();}});if(!Number.isFinite(source.duration)||source.duration>180)throw Error('Each clip must be no longer than 3 minutes.');if(exportCancel)throw Error('Export cancelled.');await source.play();await new Promise((resolve,reject)=>{let frame=0;const timer=setTimeout(()=>finish(Error('Clip playback timed out.')),Math.max(15000,source.duration*1000+10000));function finish(err){clearTimeout(timer);cancelAnimationFrame(frame);source.pause();err?reject(err):resolve();}function draw(){if(exportCancel){finish(Error('Export cancelled.'));return;}const w=source.videoWidth,h=source.videoHeight,scale=Math.min(canvas.width/w,canvas.height/h);ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(source,(canvas.width-w*scale)/2,(canvas.height-h*scale)/2,w*scale,h*scale);if(source.ended){finish();return;}frame=requestAnimationFrame(draw);}draw();});source.removeAttribute('src');source.load();source=null;}
 recorder.stop();const blob=await done;if(!blob.size)throw Error('Encoder returned no video.');if(outURL)URL.revokeObjectURL(outURL);outURL=URL.createObjectURL(blob);el('output').src=outURL;el('output').hidden=false;el('output-link').href=outURL;el('output-link').download='Luminosa-movie.'+(blob.type.includes('mp4')?'mp4':'webm');el('output-link').hidden=false;timelineStatus.textContent='Silent combined video ready. Save it to Files.';}catch(e){timelineStatus.textContent=e.message;}finally{if(source){source.pause();source.removeAttribute('src');source.load();}if(recorder&&recorder.state!=='inactive')recorder.stop();stream?.getTracks().forEach(t=>t.stop());exporting=false;renderClips();}};
-renderClips();void restoreClips();
+
+/* V7.4 Hybrid Director — saved, consented, sequential AI video jobs */
+const queuePanel=document.createElement('section');
+queuePanel.id='l74-queue';
+queuePanel.innerHTML='<h2>Hybrid Director — Production Queue V7.4</h2><p class="hint">Prepare multiple short shots in AI Visual Studio. Choose an image or character reference, motion prompt and duration, then tap Add current shot to production queue. Each shot keeps a local copy of its input. Run approved shots sequentially and save each result before starting the next. This does not generate images, dialogue or a finished movie automatically.</p><p class="hint">Keep this app visible and use only one Luminosa window. Do not change projects during production. Free provider limits may stop the queue. The movie timeline remains shared across projects; new footage is appended in queue order.</p><button id="l74-visual" class="secondary" type="button">Prepare a shot in AI Visual Studio</button><p id="l74-progress" role="status"></p><div id="l74-list"></div><label><input id="l74-consent" type="checkbox" style="width:auto"> I authorize sending the listed unfinished shots’ images and motion prompts to the public AI video provider. I have permission to use these images.</label><button id="l74-run" type="button">Generate remaining queued shots</button><button id="l74-stop" class="secondary" type="button" disabled>Stop after current shot</button><p id="l74-status" role="status" aria-live="polite">Opening saved shot queue…</p><button id="l74-timeline" class="secondary" type="button">Open movie timeline</button>';
+panel.before(queuePanel);
+const q74=k=>document.getElementById('l74-'+k);
+let queue=[],queueProject='',queueLoading=true,queueEdit=false,stopBatch=false,queueEpoch=0;
+const queueCap=12,queueBytes=60*1024*1024;
+const newShotId=()=> 'queue-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
+const queueMsg=t=>q74('status').textContent=t;
+const safeQueueHref=href=>{try{const u=new URL(href);return u.origin===base&&u.pathname.startsWith('/gradio_api/file=')?u.href:'';}catch(_){return '';}};
+function validShot(x){return x&&typeof x.id==='string'&&x.id.startsWith('queue-')&&typeof x.title==='string'&&typeof x.prompt==='string'&&x.prompt.trim()&&x.prompt.length<=4000&&Number.isFinite(x.seconds)&&x.seconds>=.5&&x.seconds<=5&&x.image instanceof Blob&&['image/jpeg','image/png','image/webp'].includes(x.image.type)&&x.image.size>0&&x.image.size<=10000000;}
+function shotState(shot,clips){const match=clips.find(c=>c.generatedId===shot.id);return match?(match.persisted?'saved':'unsaved'):shot.done?'removed':shot.href?'download':'pending';}
+function queueRead(project){return new Promise((resolve,reject)=>{const tx=clipDB.transaction('drafts','readonly');const req=tx.objectStore('drafts').get('queue-v74:'+project);req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);tx.onabort=()=>reject(tx.error||Error('Queue read failed.'));});}
+function queueWrite(project,rows){return new Promise((resolve,reject)=>{if(!storageReady||!clipDB){reject(Error('Local storage is unavailable.'));return;}try{const tx=clipDB.transaction('drafts','readwrite');tx.objectStore('drafts').put(rows.map(x=>({...x})),'queue-v74:'+project);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('Queue save failed.'));}catch(e){reject(e);}});}
+function renderQueue(){
+const lock=batchActive||queueLoading||queueEdit||!storageReady||queueProject!==currentProject();
+const list=q74('list');list.replaceChildren();let saved=0,remaining=0,seconds=0;
+queue.forEach((shot,i)=>{
+const state=shotState(shot,clipList);if(state==='saved'||state==='removed')saved++;else{remaining++;seconds+=shot.seconds;}
+const row=document.createElement('div');row.className='item';
+const title=document.createElement('p');title.textContent=(i+1)+'. '+shot.title+' — '+shot.seconds+' s • '+({saved:'Saved to timeline',unsaved:'Needs local save',removed:'Completed earlier; no longer in timeline',download:'Video returned; download pending',pending:'Ready to generate'}[state]);
+const desc=document.createElement('p');desc.className='hint';desc.textContent=shot.prompt;
+row.append(title,desc);
+const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent='Remove from queue (keep timeline clip)';remove.disabled=lock;remove.onclick=()=>editQueue(queue.filter(x=>x.id!==shot.id));row.append(remove);
+if(state==='download'){const reset=document.createElement('button');reset.type='button';reset.className='secondary';reset.textContent='Discard expired video link and regenerate';reset.disabled=lock;reset.onclick=()=>{if(confirm('Discard the previous provider link? The next authorized run will request a new video for this shot.'))void editQueue(queue.map(x=>x.id===shot.id?{...x,href:''}:x));};row.append(reset);}
+list.append(row);
+});
+if(!queue.length){const p=document.createElement('p');p.className='hint';p.textContent='No queued shots. Prepare a shot and add it from AI Visual Studio.';list.append(p);}
+q74('progress').textContent=saved+' of '+queue.length+' shots completed • '+remaining+' remaining ('+seconds.toFixed(1)+' s target).';
+q74('run').disabled=lock||!remaining;q74('stop').disabled=!batchActive||stopBatch;q74('consent').disabled=lock;
+el('queue-add').disabled=lock||queue.length>=queueCap;
+}
+async function loadQueue(){
+const p=currentProject();if(batchActive||queueEdit)return;
+const epoch=++queueEpoch;queueProject=p;queueLoading=true;queue=[];q74('consent').checked=false;renderQueue();
+try{
+if(!storageReady)throw Error('Local movie storage unavailable. Queue is disabled.');
+const rows=await queueRead(p);
+if(epoch!==queueEpoch)return;
+if(!Array.isArray(rows)||rows.length>queueCap||rows.some(x=>!validShot(x))||new Set(rows.map(x=>x.id)).size!==rows.length||rows.reduce((n,x)=>n+x.image.size,0)>queueBytes)throw Error('Saved queue is invalid; no data overwritten.');
+queue=rows.map(x=>({...x,href:safeQueueHref(x.href),done:x.done===true}));
+queueMsg('Saved queue ready. Add or review shots before authorizing generation.');
+}catch(e){if(epoch===queueEpoch){queueMsg(e.message);queueProject='';}}
+finally{if(epoch===queueEpoch){queueLoading=false;renderQueue();}}
+}
+async function editQueue(next){
+if(batchActive||queueEdit||queueLoading||queueProject!==currentProject())return false;
+queueEdit=true;q74('consent').checked=false;renderQueue();
+try{await queueWrite(queueProject,next);queue=next;queueMsg('Production queue saved locally.');return true;}
+catch(e){queueMsg(e.message+' Existing saved queue was not replaced.');return false;}
+finally{queueEdit=false;renderQueue();if(queueProject!==currentProject())void loadQueue();}
+}
+el('queue-add').onclick=async()=>{
+if(batchActive||queueEdit||queueLoading||queueProject!==currentProject())return;
+const p=currentProject(),status=el('queue-add-status');let blob;
+try{
+const text=prompt.value.trim(),seconds=Number(el('duration').value);
+const ref=choice.value!==''?refs[Number(choice.value)]:null;
+if(!text||text.length>4000||!Number.isFinite(seconds)||seconds<.5||seconds>5)throw Error('Enter a motion prompt up to 4000 characters and a duration of 0.5–5 seconds.');
+queueEdit=true;renderQueue();
+blob=ref?await(await fetch(ref.image)).blob():image.files[0];
+const shot={id:newShotId(),title:(ref?ref.name:blob?.name||'Scene artwork').slice(0,100),prompt:text,seconds,image:blob,href:'',done:false};
+if(!validShot(shot))throw Error('Choose a JPEG, PNG or WebP image under 10 MB.');
+if(queue.length>=queueCap||queue.reduce((n,x)=>n+x.image.size,0)+blob.size>queueBytes)throw Error('Queue limit: 12 shots or 60 MB of input images.');
+if(p!==currentProject()||p!==queueProject)throw Error('Project changed; shot not added.');
+queueEdit=false;
+if(await editQueue([...queue,shot])){status.textContent='Shot '+queue.length+' saved in the production queue. Prepare another shot or open Hybrid Director.';}
+else status.textContent='Shot could not be saved. See the queue status.';
+}catch(e){status.textContent=e.message;}
+finally{queueEdit=false;renderQueue();if(queueProject!==currentProject())void loadQueue();}
+};
+q74('visual').onclick=()=>panel.scrollIntoView({behavior:'smooth',block:'start'});
+q74('timeline').onclick=()=>timeline.scrollIntoView({behavior:'smooth',block:'start'});
+q74('stop').onclick=()=>{stopBatch=true;q74('stop').disabled=true;queueMsg('Stopping after the current shot is saved. No further jobs will be submitted.');};
+async function downloadQueued(href){const url=safeQueueHref(href);if(!url)throw Error('Invalid provider video link.');const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);try{const r=await fetch(url,{credentials:'omit',signal:controller.signal});if(!r.ok)throw Error('Video download HTTP '+r.status+'.');const blob=await r.blob();if(!blob.type.startsWith('video/')||!blob.size||blob.size>clipLimit)throw Error('Provider did not return a valid video under 100 MB.');return blob;}finally{clearTimeout(timer);}}
+q74('run').onclick=async()=>{
+if(batchActive||queueLoading||queueEdit||!storageReady||queueProject!==currentProject()||generatingVideo||copyingGenerated||motionBusy||exporting||checkingTimeline){queueMsg('Studio is busy or storage is unavailable. Finish other operations first.');return;}
+if(!q74('consent').checked){queueMsg('Confirm permission to send the listed images and prompts first.');return;}
+const p=currentProject(),pending=queue.filter(x=>!['saved','removed'].includes(shotState(x,clipList)));
+if(!pending.length)return;
+if(clipList.length+pending.filter(x=>!findGenerated(clipList,x.id)).length>30){queueMsg('Not enough timeline capacity (30 clips maximum). Save backups and remove unused footage first.');return;}
+if(lastJob&&!findGenerated(clipList,lastJob.id)){queueMsg('Save your previous manually generated clip first, or change projects only after backing it up.');return;}
+q74('consent').checked=false;batchActive=true;stopBatch=false;stopPlayback();el('generate').disabled=true;el('local-motion').disabled=true;renderClips();renderQueue();
+let current=null;
+try{
+for(const shot of pending){
+if(stopBatch||p!==currentProject()||document.visibilityState==='hidden')break;
+current=shot;const n=queue.indexOf(shot)+1;let existing=findGenerated(clipList,shot.id);
+if(!existing){
+if(!shot.href){
+queueMsg('Generating shot '+n+' of '+queue.length+' — '+shot.title+'. Keep Luminosa visible.');
+shot.href=await generate(shot.image,shot.prompt,shot.seconds,true);
+await queueWrite(p,queue);
+}
+if(p!==currentProject())throw Error('Project changed; returned video link saved to original queue. No clip appended.');
+queueMsg('Downloading and saving shot '+n+' of '+queue.length+'…');
+const blob=await downloadQueued(shot.href);
+if(p!==currentProject())throw Error('Project changed; no clip appended.');
+const name='Queue-'+n+'-'+shot.title.replace(/[^a-zA-Z0-9_-]/g,'-').slice(0,48)+'-'+Date.now()+(blob.type.includes('mp4')?'.mp4':'.webm');
+addClip(blob,name,shot.id);existing=findGenerated(clipList,shot.id);
+}
+if(!existing?.persisted&&!await saveClips())throw Error('Local timeline save failed. The clip remains in this session; retry saving before closing the app.');
+shot.done=true;shot.href='';await queueWrite(p,queue);
+renderQueue();timelineStatus.textContent='Queued shot saved. '+clipList.length+' timeline clip(s).';
+current=null;
+}
+const left=queue.filter(x=>!['saved','removed'].includes(shotState(x,clipList))).length;
+queueMsg(left?'Queue paused. '+left+' shot(s) remaining. Review and authorize again to continue.':'All queued shots completed. Open Movie Timeline to review and check duration.');
+}catch(e){queueMsg('Queue stopped'+(current?' at '+current.title:'')+': '+(e.name==='AbortError'?'Request timed out.':e.message)+' Previously saved clips are retained. No automatic retries.');}
+finally{batchActive=false;stopBatch=false;el('generate').disabled=generatingVideo||copyingGenerated;el('local-motion').disabled=motionBusy;renderClips();renderQueue();if(queueProject!==currentProject())void loadQueue();}
+};
+document.addEventListener('click',()=>queueMicrotask(()=>{if(!batchActive&&!queueEdit&&!queueLoading&&queueProject&&queueProject!==currentProject())void loadQueue();}));
+document.getElementById('importer')?.addEventListener('change',()=>setTimeout(()=>{if(!batchActive&&!queueEdit&&!queueLoading&&queueProject!==currentProject())void loadQueue();},500));
+renderQueue();
+
+renderClips();void restoreClips().then(loadQueue);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
 })();
