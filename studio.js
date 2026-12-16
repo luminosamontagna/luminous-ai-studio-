@@ -49,6 +49,7 @@ const stages=[
 ['Script Studio','Write and save your movie','script'],
 ['Character Studio','Manage appearance and references','characterName'],
 ['Master Character Library','Reuse and import character profiles','l75-library'],
+['AI Cast Director','Discover story cast and create portraits','l76-cast'],
 ['Scene Director','Plan shots and camera directions','sceneTitle'],
 ['AI Visual Studio','Text-to-image beta, storyboard and AI clips','luminosa-v6'],
 ['Hybrid Director','Queue and save approved AI video shots','l74-queue'],

@@ -88,7 +88,7 @@ const style=document.createElement('style');
 style.textContent='#luminosa-v6 [hidden],main [id^="lv6-"][hidden]{display:none!important}main a[id^="lv6-"]{color:#e7c65a;overflow-wrap:anywhere}main button:disabled{opacity:.55}';
 document.head.append(style);
 const header=document.querySelector('header');
-if(header)for(const n of header.childNodes)if(n.nodeType===3)n.textContent=n.textContent.replace(/Version [\d.]+(?: Beta)?/,'Version 7.5 Beta');
+if(header)for(const n of header.childNodes)if(n.nodeType===3)n.textContent=n.textContent.replace(/Version [\d.]+(?: Beta)?/,'Version 7.6 Beta');
 const el=k=>document.getElementById('lv6-'+k);
 const image=el('image'),prompt=el('prompt'),consent=el('consent'),choice=el('character'),sceneChoice=el('scene'),thumb=el('thumb');
 let refs=[],shotRefs=[],thumbnailURL='',lastVideo='',clipList=[],playbackIndex=-1,playing=false,exportCancel=false,exporting=false,outURL='',projectKey='',lastJob=null,copyingGenerated=false,generatingVideo=false,localVideoURL='',batchActive=false;
@@ -675,6 +675,7 @@ const blob=await r.blob();
 if(!['image/jpeg','image/png','image/webp'].includes(blob.type)||!blob.size||blob.size>maxFile)throw Error('Unexpected or oversized image response.');
 return {blob,seed:result.seed};
 }
+window.LuminosaImageEngine={generate:async(text,approved)=>{if(approved!==true)throw Error('Authorize portrait prompt first.');if(busy)throw Error('Image studio busy.');busy=true;const controller=new AbortController();imageController=controller;controls();const timer=setTimeout(()=>controller.abort(),180000);try{return await requestImage(text,0,true,'768,768',controller);}finally{clearTimeout(timer);imageController=null;busy=false;controls();sync();}}};
 const imageStatus=t=>q('image-status').textContent=t;
 for(const k of ['prompt','image-size','seed','random'])q(k).addEventListener('input',()=>q('image-consent').checked=false);
 q('image-cancel').onclick=()=>{if(imageController){imageController.abort();q('image-cancel').disabled=true;imageStatus('Stopping the wait…');}};

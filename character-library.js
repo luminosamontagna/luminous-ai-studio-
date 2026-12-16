@@ -23,11 +23,29 @@ if(new Set(list.map(x=>x.key)).size!==list.length)throw Error('Package contains 
 checkLimit(list);return list;
 }
 function mergeProfiles(old,added){const map=new Map(old.map(x=>[x.key,x]));let count=0;for(const c of added)if(!map.has(c.key)){map.set(c.key,c);count++;}const rows=[...map.values()];checkLimit(rows);return {rows,count,skipped:added.length-count};}
+
+function castKey(n){return nameKey(n.replace(/[’‘]/g,"'"));}
+function findCast(script,known,style){
+const map=new Map(),norm=castKey(script);
+const add=(name,description,voice='')=>{if(!name.trim()||map.size>=20||map.has(castKey(name)))return;map.set(castKey(name),{name:name.trim(),description,voice,selected:true});};
+for(const c of known){const key=castKey(c.name),esc=key.replace(/[.*+?^$(){}|[\]\\]/g,'\\function mount(){');if(new RegExp('(?:^|[^\\p{L}\\p{N}])'+esc+'(?=$|[^\\p{L}\\p{N}])','u').test(norm))add(c.name,c.description,c.voice||'');}
+const skip=/^(narrator|narration|voiceover|camera|music|sound|lighting|location|title|dialogue|action|duration|visuals|transition|scene|shot|style|cast|character|characters|notes|setting|description)$/i;
+for(const line of script.split(/\r?\n/)){
+const m=line.trim().match(/^Character:\s*([^|]{1,80})\|\s*([^|]{1,3500})(?:\|\s*(Heart|Bella|Michael|Adam))?$/i);
+const speaker=line.trim().match(/^([\p{Lu}][\p{L}\p{M} ’'\-]{0,49}):\s*\S/u);
+if(!m&&!speaker)continue;const name=(m?m[1]:speaker[1]).trim();if(!m&&(skip.test(name)||name.split(/\s+/).length>4))continue;
+const old=known.find(c=>castKey(c.name)===castKey(name));if(old){add(old.name,old.description,old.voice||'');continue;}
+add(name,m?m[2].trim():'Fictional character named '+name+'. Choose story-appropriate features, clothing and age. '+style+'.',m?(voiceNames.find(x=>x.toLowerCase()===(m[3]||'').toLowerCase())||''):'');
+}
+return [...map.values()];
+}
+function castPrompt(p,style){return 'Original fictional movie character portrait. Name: '+p.name+'. Appearance and role: '+p.description+'. Style: '+style+'. One subject, clear face and clothing, neutral background, family-friendly, no text or watermark.';}
+
 function mount(){
 const charSection=document.getElementById('characterName')?.closest('section');
 if(!charSection||document.getElementById('l75-library'))return;
 const panel=document.createElement('section');panel.id='l75-library';
-panel.innerHTML='<h2>Master Character Library — V7.5</h2><p class="hint">Keep reusable character profiles and reference images across movie projects. Library copies stay on this device and are separate from each movie. They are not uploaded to GitHub or an AI service. Export backups before clearing browser storage or moving devices.</p><button type="button" id="l75-capture">Save current project characters to master library</button><label>Import Luminosa character package (.json)<input type="file" id="l75-import" accept=".json,application/json"></label><p class="hint">Existing names are not overwritten. Give alternate costumes or appearances a distinct name. Optional voice assignments are saved as profile metadata; automatic dialogue assignment is not yet connected.</p><details><summary>Add a new master character manually</summary><label>Character name<input id="l75-name" maxlength="100"></label><label>Appearance and personality<textarea id="l75-description" maxlength="4000"></textarea></label><label>Preferred English voice<select id="l75-voice"><option value="">Not assigned</option><option>Heart</option><option>Bella</option><option>Michael</option><option>Adam</option></select></label><label>Reference photo (optional)<input type="file" id="l75-image" accept="image/*"></label><button id="l75-add" type="button">Save new master character</button></details><p id="l75-count" class="hint"></p><div class="row"><button class="secondary" id="l75-all" type="button">Select all</button><button class="secondary" id="l75-none" type="button">Clear selection</button></div><div id="l75-list"></div><button id="l75-use" type="button">Add selected characters to current movie</button><button id="l75-export" class="secondary" type="button">Export complete character library</button><button id="l75-export-selected" class="secondary" type="button">Export selected characters</button><p id="l75-status" role="status" aria-live="polite">Opening master library...</p>';
+panel.innerHTML='<h2>Master Character Library — V7.6</h2><p class="hint">Keep reusable character profiles and reference images across movie projects. Library copies stay on this device and are separate from each movie. They are not uploaded to GitHub or an AI service. Export backups before clearing browser storage or moving devices.</p><button type="button" id="l75-capture">Save current project characters to master library</button><label>Import Luminosa character package (.json)<input type="file" id="l75-import" accept=".json,application/json"></label><p class="hint">Existing names are not overwritten. Give alternate costumes or appearances a distinct name. Optional voice assignments are saved as profile metadata; automatic dialogue assignment is not yet connected.</p><details><summary>Add a new master character manually</summary><label>Character name<input id="l75-name" maxlength="100"></label><label>Appearance and personality<textarea id="l75-description" maxlength="4000"></textarea></label><label>Preferred English voice<select id="l75-voice"><option value="">Not assigned</option><option>Heart</option><option>Bella</option><option>Michael</option><option>Adam</option></select></label><label>Reference photo (optional)<input type="file" id="l75-image" accept="image/*"></label><button id="l75-add" type="button">Save new master character</button></details><p id="l75-count" class="hint"></p><div class="row"><button class="secondary" id="l75-all" type="button">Select all</button><button class="secondary" id="l75-none" type="button">Clear selection</button></div><div id="l75-list"></div><button id="l75-use" type="button">Add selected characters to current movie</button><button id="l75-export" class="secondary" type="button">Export complete character library</button><button id="l75-export-selected" class="secondary" type="button">Export selected characters</button><p id="l75-status" role="status" aria-live="polite">Opening master library...</p>';
 charSection.before(panel);
 const q=k=>document.getElementById('l75-'+k),msg=t=>q('status').textContent=t;
 let db=null,rows=[],selected=new Set(),busy=true;
@@ -81,13 +99,52 @@ const nextProjects={...projects,[id]:JSON.parse(JSON.stringify({...data(),charac
 try{localStorage.setItem('luminosaV3',JSON.stringify({projects:nextProjects,id}));}catch(e){throw Error('Project storage is full or unavailable. No characters were added. Export a project backup and reduce unused profiles first.');}
 characters=nextCharacters;projects=nextProjects;renderProject();document.getElementById('lv6-refresh')?.click();document.getElementById('l71-refresh')?.click();msg(added.length+' character(s) added to '+title+'. '+(requested.length-added.length)+' existing name(s) kept.');
 });
+
+const castPanel=document.createElement('section');castPanel.id='l76-cast';
+castPanel.innerHTML='<h2>AI Cast Director — V7.6 Beta</h2><p class="hint">Discover known names and dialogue speakers from the current movie script and scenes. This is a local rule-based scan, not full AI story understanding. Review proposed characters and edit their appearance before generating portraits. Existing character designs are reused.</p><label>Optional extra cast instructions<textarea id="l76-extra" placeholder="Character: Mira | adult explorer, green coat, curly hair | Bella" maxlength="20000"></textarea></label><button id="l76-scan" type="button">Discover cast from current movie</button><div id="l76-plan"></div><label><input id="l76-consent" type="checkbox" style="width:auto"> I approve sending the displayed new portrait prompts to the public AI image provider.</label><button id="l76-run" type="button">Create missing character portraits</button><button id="l76-stop" class="secondary" type="button" disabled>Stop after current portrait</button><p class="hint">Keep the app open. New portraits save individually to the master library; existing designs are not overwritten. Review images before adding them to your movie. Free provider quotas may interrupt generation.</p><a href="https://huggingface.co/spaces/black-forest-labs/FLUX.1-schnell" target="_blank" rel="noopener noreferrer">Open official image generator</a><button id="l76-use" class="secondary" type="button">Select discovered cast in master library</button><p id="l76-status" role="status" aria-live="polite">Discover the cast to begin.</p>';
+panel.before(castPanel);
+const cq=k=>document.getElementById('l76-'+k),cm=t=>cq('status').textContent=t;
+let plan=[],castProject='',castStyle='',castRunning=false,castStop=false;
+function known(){const m=new Map();for(const c of [...rows,...characters])m.set(castKey(c.name),c);return [...m.values()];}
+function drawCast(){
+const box=cq('plan');box.replaceChildren();const existing=known();
+for(const p of plan){
+const old=existing.find(c=>castKey(c.name)===castKey(p.name));const row=document.createElement('div');row.className='item';
+const label=document.createElement('label'),ch=document.createElement('input');ch.type='checkbox';ch.style.width='auto';ch.checked=p.selected;ch.disabled=castRunning;ch.onchange=()=>{p.selected=ch.checked;cq('consent').checked=false;};label.append(ch,document.createTextNode(' '+p.name+(old?' — existing profile':' — new portrait')));row.append(label);
+if(!old){const desc=document.createElement('textarea'),preview=document.createElement('p');desc.value=p.description;desc.maxLength=4000;desc.disabled=castRunning;desc.oninput=()=>{p.description=desc.value;cq('consent').checked=false;preview.textContent=castPrompt(p,castStyle);};row.append(desc);preview.className='hint';preview.textContent=castPrompt(p,castStyle);row.append(preview);}
+else{const desc=document.createElement('p');desc.className='hint';desc.textContent=old.description;row.append(desc);}
+box.append(row);
+}
+for(const k of ['scan','extra','run','use','consent'])cq(k).disabled=castRunning||!db||(['run','use','consent'].includes(k)&&(!plan.length||String(id)!==castProject));cq('stop').disabled=!castRunning||castStop;
+}
+cq('scan').onclick=()=>{if(busy||castRunning||!db)return;castProject=String(id);castStyle=document.getElementById('style').value;plan=findCast([document.getElementById('script').value,...scenes.map(s=>s.description),cq('extra').value].join('\n').slice(0,65000),known(),castStyle);cq('consent').checked=false;drawCast();cm(plan.length?plan.length+' proposed characters. Review and edit before authorizing.':'No names found. Add Character: Name | appearance lines and scan again.');};
+cq('extra').oninput=()=>{cq('consent').checked=false;};
+cq('stop').onclick=()=>{castStop=true;cq('stop').disabled=true;cm('Stopping after current portrait.');};
+async function portraitData(blob){const url=URL.createObjectURL(blob);try{const im=new Image();im.src=url;await im.decode();const scale=Math.min(1,640/Math.max(im.naturalWidth,im.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(im.naturalWidth*scale));canvas.height=Math.max(1,Math.round(im.naturalHeight*scale));canvas.getContext('2d').drawImage(im,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/jpeg',.78);}finally{URL.revokeObjectURL(url);}}
+cq('run').onclick=async()=>{
+if(busy||castRunning||!db||String(id)!==castProject)return;
+if(!cq('consent').checked){cm('Approve the displayed portrait prompts first.');return;}
+const pending=plan.filter(p=>p.selected&&!known().some(c=>castKey(c.name)===castKey(p.name)));
+if(!pending.length){cm('All selected profiles already exist.');return;}
+if(pending.length>8){cm('Select up to 8 new characters per batch.');return;}
+if(!window.LuminosaImageEngine?.generate){cm('Image engine unavailable; use the official demo.');return;}
+try{pending.forEach(p=>cleanProfile({...p,image:''}));}catch(e){cm(e.message);return;}
+castRunning=true;busy=true;castStop=false;cq('consent').checked=false;controls();drawCast();let n=0;
+try{for(const p of pending){if(castStop||String(id)!==castProject||document.visibilityState==='hidden')break;if(known().some(c=>castKey(c.name)===castKey(p.name)))continue;cm('Generating '+p.name+' ('+(n+1)+' of '+pending.length+'). Keep app visible.');const result=await window.LuminosaImageEngine.generate(castPrompt(p,castStyle),true);if(String(id)!==castProject)throw Error('Project changed.');const image=await portraitData(result.blob);if(String(id)!==castProject)throw Error('Project changed.');const saved=await appendProfiles([cleanProfile({...p,image})]);n+=saved.count;drawCast();}cm(n+' new portraits saved. Review in Master Character Library. '+(n<pending.length?'Authorize again to resume.':'Select discovered cast below.'));}
+catch(e){cm('Generation stopped: '+(e.name==='AbortError'?'Provider timed out.':e.message)+' '+n+' portraits saved. No automatic retries.');}
+finally{castRunning=false;busy=false;castStop=false;controls();drawCast();}
+};
+cq('use').onclick=()=>{if(busy||String(id)!==castProject)return;const keys=new Set(plan.filter(p=>p.selected).map(p=>castKey(p.name)));selected=new Set(rows.filter(c=>keys.has(castKey(c.name))).map(c=>c.key));render();panel.scrollIntoView({behavior:'smooth',block:'start'});msg(selected.size+' master profiles selected. Review and add to current movie.');};
+document.addEventListener('click',()=>queueMicrotask(()=>{if(!castRunning&&castProject&&castProject!==String(id)){plan=[];castProject='';cq('consent').checked=false;drawCast();cm('Project changed. Discover the new cast.');}}));
+drawCast();
+
 function renderProject(){windowLuminosaRender();refresh();status('Project saved on this device.');}
 const windowLuminosaRender=()=>globalProjectRender();
 controls();
 (async()=>{try{
 db=await new Promise((resolve,reject)=>{const r=indexedDB.open('luminosa-master-characters-v75',1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('characters'))r.result.createObjectStore('characters',{keyPath:'key'});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||Error('Storage unavailable'));r.onblocked=()=>reject(Error('Storage blocked'));});
 rows=await readAll();render();msg('Master library ready.');
-}catch(e){db=null;msg('Master library storage unavailable. Existing movie profiles are unchanged.');}finally{busy=false;controls();}})();
+}catch(e){db=null;msg('Master library storage unavailable. Existing movie profiles are unchanged.');}finally{busy=false;controls();drawCast();}})();
 }
 const globalProjectRender=()=>render();
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
