@@ -42,7 +42,7 @@ function mount(){
 if(document.getElementById('luminosa-v6'))return;
 const panel=document.createElement('section');
 panel.id='luminosa-v6';
-panel.innerHTML=`<h2>AI Visual Studio — V7.2 Beta</h2>
+panel.innerHTML=`<h2>AI Visual Studio — V7.3 Beta</h2>
 <p class="hint">Experimental silent clips (0.5-5 seconds). Public Hugging Face provider; authentication, GPU quota and availability may prevent generation. No payment or API token is requested. Use family-friendly prompts and authorized, non-sensitive images.</p>
 <label>Saved character reference<select id="lv6-character"></select></label>
 <button class="secondary" id="lv6-refresh" type="button">Refresh characters and scenes</button>
@@ -53,11 +53,11 @@ panel.innerHTML=`<h2>AI Visual Studio — V7.2 Beta</h2>
 <label>Motion prompt<textarea id="lv6-prompt" placeholder="Describe movement in a single short shot."></textarea></label>
 <label>Duration (seconds)<input id="lv6-duration" type="number" min="0.5" max="5" step="0.1" value="2"></label>
 <label><input id="lv6-consent" type="checkbox" style="width:auto"> I authorize sending this selected image and prompt to the third-party provider.</label>
-<button id="lv6-generate" type="button">Generate Test Video</button>
+<label><input id="lv6-auto-save" type="checkbox" style="width:auto" checked> Automatically add and save successful AI clips to the shared movie timeline on this device</label><p class="hint">Keep the app open until local saving is confirmed. Turn this off if you want to review clips before adding them. Download important videos as backups.</p><button id="lv6-generate" type="button">Generate Test Video</button>
 <p id="lv6-status" role="status" aria-live="polite">Ready for a test.</p>
 <video id="lv6-video" controls playsinline hidden></video>
 <a id="lv6-download" hidden target="_blank" rel="noopener noreferrer">Open / Save Generated Video</a>
-<button id="lv6-add-generated" class="secondary" type="button" hidden>Add generated clip to timeline</button>
+<button id="lv6-add-generated" class="secondary" type="button" hidden>Add generated clip to timeline</button><p id="lv6-auto-status" class="hint" role="status" aria-live="polite"></p><button id="lv6-open-timeline" class="secondary" type="button">Open movie timeline</button>
 <details open><summary>Local cinematic camera motion</summary><label>Camera motion<select id="lv6-motion-style"><option value="in">Slow push in</option><option value="out">Slow pull back</option><option value="left">Pan left</option><option value="right">Pan right</option><option value="up">Tilt up</option><option value="down">Tilt down</option><option value="still">Static shot</option></select></label><label>Local shot length (2–15 seconds)<input id="lv6-motion-length" type="number" min="2" max="15" step="1" value="5"></label><button id="lv6-local-motion" class="secondary" type="button">Create local motion clip (no AI or upload)</button><p class="hint">Renders a still image with a virtual camera move, then adds the silent shot to the timeline. This is not AI character animation or lip sync. Keep the app visible.</p></details><p><a href="https://huggingface.co/spaces/zerogpu-aoti/wan2-2-fp8da-aoti-faster" target="_blank" rel="noopener noreferrer">Open provider demo if direct generation fails</a></p>`;
 const voice=document.createElement('section');
 voice.innerHTML=`<h2>Voice &amp; Captions - V5</h2>
@@ -70,7 +70,7 @@ voice.innerHTML=`<h2>Voice &amp; Captions - V5</h2>
 <button id="lv6-srt" type="button">Export planned scene captions (.srt)</button>
 <p id="lv6-voice-status" role="status"></p>`;
 const timeline=document.createElement('section');
-timeline.innerHTML=`<h2>Movie Timeline - V7.0 Beta</h2>
+timeline.innerHTML=`<h2>Movie Timeline - V7.3 Beta</h2>
 <p class="hint">Import short clips, arrange them and export a silent combined video if your browser supports recording. Clips and their order save locally in this browser when storage is available. This is one shared movie draft, not a separate timeline for each project. Keep original files as backups. Export is 720p, not 4K, without audio or captions. Keep the app visible during export.</p>
 <p id="lv6-storage-status" role="status" aria-live="polite">Opening local clip storage...</p><label>Add local video clips<input id="lv6-clips" type="file" accept="video/*" multiple></label><div id="lv6-list"></div>
 <video id="lv6-play" controls playsinline hidden></video>
@@ -88,12 +88,12 @@ const style=document.createElement('style');
 style.textContent='#luminosa-v6 [hidden],main [id^="lv6-"][hidden]{display:none!important}main a[id^="lv6-"]{color:#e7c65a;overflow-wrap:anywhere}main button:disabled{opacity:.55}';
 document.head.append(style);
 const header=document.querySelector('header');
-if(header)for(const n of header.childNodes)if(n.nodeType===3)n.textContent=n.textContent.replace(/Version [\d.]+(?: Beta)?/,'Version 7.2 Beta');
+if(header)for(const n of header.childNodes)if(n.nodeType===3)n.textContent=n.textContent.replace(/Version [\d.]+(?: Beta)?/,'Version 7.3 Beta');
 const el=k=>document.getElementById('lv6-'+k);
 const image=el('image'),prompt=el('prompt'),consent=el('consent'),choice=el('character'),sceneChoice=el('scene'),thumb=el('thumb');
-let refs=[],shotRefs=[],thumbnailURL='',lastVideo='',clipList=[],playbackIndex=-1,playing=false,exportCancel=false,exporting=false,outURL='',projectKey='';
+let refs=[],shotRefs=[],thumbnailURL='',lastVideo='',clipList=[],playbackIndex=-1,playing=false,exportCancel=false,exporting=false,outURL='',projectKey='',lastJob=null,copyingGenerated=false,generatingVideo=false,localVideoURL='';
 function currentProject(){return typeof id==='undefined'?'':String(id);}
-function clearResult(){lastVideo='';el('video').pause();el('video').removeAttribute('src');el('video').load();el('video').hidden=true;el('download').hidden=true;el('download').removeAttribute('href');el('add-generated').hidden=true;}
+function clearResult(){lastVideo='';lastJob=null;if(localVideoURL)URL.revokeObjectURL(localVideoURL);localVideoURL='';el('auto-status').textContent='';el('video').pause();el('video').removeAttribute('src');el('video').load();el('video').hidden=true;el('download').hidden=true;el('download').removeAttribute('href');el('download').removeAttribute('download');el('add-generated').hidden=true;}
 function showThumb(){if(thumbnailURL)URL.revokeObjectURL(thumbnailURL);thumbnailURL='';const ref=choice.value!==''?refs[Number(choice.value)]:null;if(ref)thumb.src=ref.image;else if(image.files[0]){thumbnailURL=URL.createObjectURL(image.files[0]);thumb.src=thumbnailURL;}else thumb.removeAttribute('src');thumb.hidden=!thumb.hasAttribute('src');consent.checked=false;}
 function refresh(){refs=typeof characters!=='undefined'&&Array.isArray(characters)?characters.filter(c=>typeof safeImage==='function'&&safeImage(c.image)).map(c=>({name:c.name,image:c.image})):[];shotRefs=typeof scenes!=='undefined'&&Array.isArray(scenes)?scenes.map(s=>({...s})):[];choice.replaceChildren(new Option('Upload a separate image',''));refs.forEach((c,i)=>choice.add(new Option(c.name,String(i))));sceneChoice.replaceChildren(new Option('Write your own motion prompt',''));shotRefs.forEach((s,i)=>sceneChoice.add(new Option(`${i+1}. ${s.title}`,String(i))));showThumb();}
 function resetProject(){if(projectKey===currentProject())return;projectKey=currentProject();image.value='';prompt.value='';el('narration').value='';clearResult();refresh();el('status').textContent='Project changed. Choose a reference and motion prompt.';}
@@ -104,7 +104,28 @@ image.onchange=()=>{if(image.files.length)choice.value='';showThumb();};
 prompt.oninput=()=>{consent.checked=false;};
 el('duration').oninput=()=>{consent.checked=false;};
 el('use').onclick=()=>{const s=sceneChoice.value!==''?shotRefs[Number(sceneChoice.value)]:null;if(!s){el('status').textContent='Select a saved scene first.';return;}prompt.value=[s.description,s.camera,s.effects].filter(Boolean).join('\n');el('duration').value=Math.min(5,Math.max(.5,Number(s.duration)||2));consent.checked=false;};
-el('generate').onclick=async()=>{const btn=el('generate'),status=el('status'),project=currentProject();btn.disabled=true;try{if(!consent.checked)throw Error('Confirm upload permission first.');const text=prompt.value;const duration=el('duration').value;const ref=choice.value!==''?refs[Number(choice.value)]:null;const selected=ref?await(await fetch(ref.image)).blob():image.files[0];status.textContent='Submitting video test...';const href=await generate(selected,text,duration,true);if(project!==currentProject()){status.textContent='Project changed; result not attached.';return;}lastVideo=href;el('video').src=href;el('video').hidden=false;el('download').href=href;el('download').hidden=false;el('add-generated').hidden=false;status.textContent='Video returned. Save it before the link expires.';}catch(e){status.textContent='Test failed: '+(e.name==='AbortError'?'Request timed out.':e.message)+'. '+(lastVideo?'Previous successful video is still available. ':'')+'No automatic retry. Try the provider demo; do not pay or enter a token.';}finally{btn.disabled=false;consent.checked=false;}};
+el('open-timeline').onclick=()=>el('list').closest('section').scrollIntoView({behavior:'smooth',block:'start'});
+el('generate').onclick=async()=>{
+const btn=el('generate'),status=el('status'),project=currentProject();
+if(generatingVideo||copyingGenerated)return;
+generatingVideo=true;btn.disabled=true;el('auto-save').disabled=true;updateGeneratedButton();
+try{
+if(!consent.checked)throw Error('Confirm upload permission first.');
+const text=prompt.value,duration=el('duration').value,auto=el('auto-save').checked;
+const ref=choice.value!==''?refs[Number(choice.value)]:null;
+const selected=ref?await(await fetch(ref.image)).blob():image.files[0];
+status.textContent='Submitting video test...';
+const href=await generate(selected,text,duration,true);
+if(project!==currentProject()){status.textContent='Project changed; result not attached. Open or save this completed result using the link below.';el('download').href=href;el('download').hidden=false;return;}
+clearResult();lastVideo=href;lastJob={id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2),href,project};
+el('video').src=href;el('video').hidden=false;el('download').href=href;el('download').hidden=false;el('add-generated').hidden=false;
+status.textContent='Video returned. '+(auto?'Saving the completed clip locally...':'Save it before the link expires.');
+if(auto)await saveGenerated(lastJob);
+else el('auto-status').textContent='Automatic saving is off. Add this clip manually after review.';
+}catch(e){status.textContent='Test failed: '+(e.name==='AbortError'?'Request timed out.':e.message)+'. '+(lastVideo?'Previous successful video is still available. ':'')+'No automatic retry. Try the provider demo; do not pay or enter a token.';}
+finally{generatingVideo=false;btn.disabled=copyingGenerated;el('auto-save').disabled=false;consent.checked=false;updateGeneratedButton();}
+};
+
 const speech=window.speechSynthesis;let voices=[];
 function updateVoices(){voices=speech?.getVoices()||[];el('voice').replaceChildren(new Option('Browser default',''));voices.forEach((v,i)=>el('voice').add(new Option(`${v.name} (${v.lang})`,String(i))));}
 updateVoices();speech?.addEventListener('voiceschanged',updateVoices);
@@ -118,9 +139,9 @@ const clipLimit=100*1024*1024,totalLimit=250*1024*1024;
 let timelineLoading=true,clipDB=null,storageReady=false;
 function saveClips(){
 if(!storageReady)return Promise.resolve(false);
-const draft={clips:clipList.map(c=>({name:c.name,blob:c.blob})),ratio:el('ratio').value};
+const draft={clips:clipList.map(c=>({name:c.name,blob:c.blob,generatedId:c.generatedId||null})),ratio:el('ratio').value};
 storageStatus.textContent='Saving movie timeline on this device...';
-return new Promise(resolve=>{try{const tx=clipDB.transaction('drafts','readwrite');tx.objectStore('drafts').put(draft,'movie');tx.oncomplete=()=>{storageStatus.textContent='Movie timeline saved locally ('+draft.clips.length+' clips).';resolve(true);};tx.onabort=()=>{storageStatus.textContent='Movie timeline save failed. Keep your original videos.';resolve(false);};}catch(e){storageStatus.textContent='Movie timeline save failed. Keep your original videos.';resolve(false);}});
+return new Promise(resolve=>{try{const tx=clipDB.transaction('drafts','readwrite');tx.objectStore('drafts').put(draft,'movie');tx.oncomplete=()=>{for(const c of clipList)if(draft.clips.some(d=>d.blob===c.blob))c.persisted=true;storageStatus.textContent='Movie timeline saved locally ('+draft.clips.length+' clips).';resolve(true);};tx.onabort=()=>{storageStatus.textContent='Movie timeline save failed. Keep your original videos.';resolve(false);};}catch(e){storageStatus.textContent='Movie timeline save failed. Keep your original videos.';resolve(false);}});
 }
 async function restoreClips(){
 try{
@@ -128,7 +149,7 @@ if(!window.indexedDB)throw Error('Local storage unavailable');
 clipDB=await new Promise((resolve,reject)=>{const q=indexedDB.open('luminosa-media-v65',1);q.onupgradeneeded=()=>{if(!q.result.objectStoreNames.contains('drafts'))q.result.createObjectStore('drafts');};q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);q.onblocked=()=>reject(Error('Storage blocked'));});
 const draft=await new Promise((resolve,reject)=>{const tx=clipDB.transaction('drafts','readonly'),q=tx.objectStore('drafts').get('movie');q.onsuccess=()=>resolve(q.result||{clips:[]});q.onerror=()=>reject(q.error);tx.onabort=()=>reject(tx.error);});
 if(!Array.isArray(draft.clips)||draft.clips.length>30||draft.clips.some(c=>!(c.blob instanceof Blob)||!c.blob.size||c.blob.size>clipLimit)||draft.clips.reduce((n,c)=>n+c.blob.size,0)>totalLimit)throw Error('Saved movie draft invalid');
-clipList=draft.clips.map(c=>({name:String(c.name),blob:c.blob,url:URL.createObjectURL(c.blob)}));
+clipList=draft.clips.map(c=>({name:String(c.name),blob:c.blob,url:URL.createObjectURL(c.blob),generatedId:typeof c.generatedId==='string'?c.generatedId:null,persisted:true}));
 if(['720,1280','1280,720','720,720'].includes(draft.ratio))el('ratio').value=draft.ratio;
 storageReady=true;
 storageStatus.textContent='Movie timeline saved locally ('+clipList.length+' clips).';
@@ -171,11 +192,50 @@ try{await new Promise((resolve,reject)=>{const timer=setTimeout(()=>finish(Error
 if(!Number.isFinite(v.duration)||v.duration<=0)throw Error('Clip duration unavailable.');return v.duration;
 }finally{v.removeAttribute('src');v.load();}
 }
-function renderClips(){const list=el('list');list.replaceChildren();clipList.forEach((c,i)=>{const row=document.createElement('div');row.className='item';const label=document.createElement('p');label.textContent=`${i+1}. ${c.name}`;row.append(label);const actions=document.createElement('div');actions.className='row';for(const [title,fn,disabled] of [['Up',()=>swap(i,-1),i===0],['Down',()=>swap(i,1),i===clipList.length-1],['Remove',()=>{stopPlayback();URL.revokeObjectURL(c.url);clipList.splice(i,1);renderClips();void saveClips();},false]]){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=title;b.disabled=exporting||timelineLoading||disabled;b.onclick=fn;actions.append(b);}row.append(actions);const save=document.createElement('a');save.href=c.url;save.download=c.name;save.textContent='Save original clip';save.style.color='#d4af37';row.append(save);list.append(row);});el('export').disabled=timelineLoading||exporting||!clipList.length;el('play-all').disabled=timelineLoading||exporting||!clipList.length;el('clips').disabled=timelineLoading||exporting;el('ratio').disabled=timelineLoading||exporting;el('add-generated').disabled=timelineLoading||exporting;el('cancel').disabled=!exporting;el('inspect').disabled=timelineLoading||exporting||checkingTimeline||!clipList.length;el('inspect-status').textContent='Timeline changed or refreshed. Check clip lengths before exporting.';}
+function renderClips(){const list=el('list');list.replaceChildren();clipList.forEach((c,i)=>{const row=document.createElement('div');row.className='item';const label=document.createElement('p');label.textContent=`${i+1}. ${c.name}`;row.append(label);const actions=document.createElement('div');actions.className='row';for(const [title,fn,disabled] of [['Up',()=>swap(i,-1),i===0],['Down',()=>swap(i,1),i===clipList.length-1],['Remove',()=>{stopPlayback();URL.revokeObjectURL(c.url);clipList.splice(i,1);renderClips();void saveClips();},false]]){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=title;b.disabled=exporting||timelineLoading||disabled;b.onclick=fn;actions.append(b);}row.append(actions);const save=document.createElement('a');save.href=c.url;save.download=c.name;save.textContent='Save original clip';save.style.color='#d4af37';row.append(save);list.append(row);});el('export').disabled=timelineLoading||exporting||!clipList.length;el('play-all').disabled=timelineLoading||exporting||!clipList.length;el('clips').disabled=timelineLoading||exporting;el('ratio').disabled=timelineLoading||exporting;updateGeneratedButton();el('cancel').disabled=!exporting;el('inspect').disabled=timelineLoading||exporting||checkingTimeline||!clipList.length;el('inspect-status').textContent='Timeline changed or refreshed. Check clip lengths before exporting.';}
 function swap(i,delta){stopPlayback();[clipList[i],clipList[i+delta]]=[clipList[i+delta],clipList[i]];renderClips();void saveClips();}
-function addClip(file,name){if(exporting||timelineLoading)throw Error('Movie timeline busy.');if(clipList.length>=30)throw Error('Maximum 30 clips per draft.');if(!(file instanceof Blob)||!file.size||file.size>clipLimit)throw Error('Choose a nonempty clip under 100 MB.');if(clipList.reduce((n,c)=>n+c.blob.size,0)+file.size>totalLimit)throw Error('Movie draft exceeds 250 MB. Save originals and remove unused clips.');clipList.push({name,blob:file,url:URL.createObjectURL(file)});renderClips();}
+function addClip(file,name,generatedId=null){if(exporting||timelineLoading)throw Error('Movie timeline busy.');if(clipList.length>=30)throw Error('Maximum 30 clips per draft.');if(!(file instanceof Blob)||!file.size||file.size>clipLimit)throw Error('Choose a nonempty clip under 100 MB.');if(clipList.reduce((n,c)=>n+c.blob.size,0)+file.size>totalLimit)throw Error('Movie draft exceeds 250 MB. Save originals and remove unused clips.');clipList.push({name,blob:file,url:URL.createObjectURL(file),generatedId,persisted:false});renderClips();}
 el('clips').onchange=()=>{try{for(const f of el('clips').files)addClip(f,f.name);timelineStatus.textContent=`${clipList.length} clip(s) in timeline.`;}catch(e){timelineStatus.textContent=e.message;}el('clips').value='';void saveClips();};
-el('add-generated').onclick=async()=>{const href=lastVideo;if(!href||exporting||timelineLoading)return;el('add-generated').disabled=true;try{const r=await fetch(href,{credentials:'omit'});if(!r.ok)throw Error('Download unavailable.');const b=await r.blob();if(!b.type.startsWith('video/'))throw Error('Provider did not return video bytes.');addClip(b,'Generated-clip-'+(clipList.length+1)+(b.type.includes('mp4')?'.mp4':'.webm'));timelineStatus.textContent='Generated clip added.';await saveClips();}catch(e){timelineStatus.textContent=e.message+' Save the clip using its link and import it manually.';}finally{el('add-generated').disabled=timelineLoading||exporting;}};
+function findGenerated(list,jobId){return list.find(c=>c.generatedId===jobId);}
+function updateGeneratedButton(){
+const saved=lastJob&&findGenerated(clipList,lastJob.id);
+el('add-generated').textContent=saved?(saved.persisted?'Already saved to timeline':'Retry saving timeline'):'Add generated clip to timeline';
+el('add-generated').disabled=timelineLoading||exporting||copyingGenerated||generatingVideo||!lastJob||!!saved?.persisted;
+}
+async function saveGenerated(job){
+if(!job||copyingGenerated)return;
+const active=()=>lastJob===job&&currentProject()===job.project;
+const msg=t=>{if(active())el('auto-status').textContent=t;};
+copyingGenerated=true;el('generate').disabled=true;updateGeneratedButton();
+let timer,controller;
+try{
+if(!active())throw Error('Project changed. Use the original video download link.');
+if(timelineLoading||exporting||motionBusy)throw Error('Timeline busy. Try adding the clip again.');
+let existing=findGenerated(clipList,job.id);
+if(!existing){
+msg('Downloading completed clip to this device...');
+controller=new AbortController();timer=setTimeout(()=>controller.abort(),45000);
+const r=await fetch(job.href,{credentials:'omit',signal:controller.signal});
+if(!r.ok)throw Error('Video download unavailable (HTTP '+r.status+').');
+const blob=await r.blob();
+if(!blob.type.startsWith('video/')||!blob.size||blob.size>clipLimit)throw Error('Provider did not return a supported video under 100 MB.');
+if(!active())throw Error('Project changed. Clip not added to the shared timeline.');
+if(localVideoURL)URL.revokeObjectURL(localVideoURL);
+localVideoURL=URL.createObjectURL(blob);
+el('video').src=localVideoURL;el('download').href=localVideoURL;
+const name='Generated-clip-'+Date.now()+(blob.type.includes('mp4')?'.mp4':'.webm');
+el('download').download=name;
+addClip(blob,name,job.id);
+existing=findGenerated(clipList,job.id);
+}
+const saved=existing.persisted||await saveClips();
+if(saved){timelineStatus.textContent='AI clip saved to timeline. '+clipList.length+' clip(s).';msg('Saved automatically on this device ('+clipList.length+' timeline clips). Download a backup if needed.');if(active())el('status').textContent='Video returned and saved locally.';}
+else{timelineStatus.textContent='Clip added in this session, but local storage failed.';msg('Clip added but not saved permanently. Download it now or retry saving.');}
+}catch(e){msg((e.name==='AbortError'?'Download timed out.':e.message)+' Use the video download link and import manually if needed.');}
+finally{clearTimeout(timer);copyingGenerated=false;el('generate').disabled=generatingVideo;updateGeneratedButton();}
+}
+el('add-generated').onclick=()=>saveGenerated(lastJob);
+
 async function playNext(){if(!playing)return;playbackIndex++;if(playbackIndex>=clipList.length){playing=false;timelineStatus.textContent='Timeline playback finished.';return;}player.hidden=false;player.src=clipList[playbackIndex].url;try{await player.play();}catch(e){playing=false;timelineStatus.textContent='Playback blocked. Tap the video play button.';}}
 player.onended=playNext;el('play-all').onclick=()=>{stopPlayback();playing=true;playNext();};
 el('inspect').onclick=async()=>{if(checkingTimeline||exporting||timelineLoading||!clipList.length)return;checkingTimeline=true;el('inspect').disabled=true;const snapshot=clipList.slice();try{let total=0;for(let i=0;i<snapshot.length;i++){el('inspect-status').textContent='Checking clip '+(i+1)+' of '+snapshot.length+'…';total+=await clipSeconds(snapshot[i].url);}if(snapshot.length!==clipList.length||snapshot.some((c,i)=>c!==clipList[i]))throw Error('Timeline changed. Check again.');el('inspect-status').textContent=snapshot.length+' clips • '+total.toFixed(1)+' seconds of source footage. '+(total>180?'Over the 180-second sound export limit; shorten the timeline.':'Compare with your dialogue duration before export. Actual rendered duration may vary slightly.');}catch(e){el('inspect-status').textContent=e.message;}finally{checkingTimeline=false;el('inspect').disabled=timelineLoading||exporting||!clipList.length;}};
