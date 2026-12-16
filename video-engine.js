@@ -88,7 +88,7 @@ const style=document.createElement('style');
 style.textContent='#luminosa-v6 [hidden],main [id^="lv6-"][hidden]{display:none!important}main a[id^="lv6-"]{color:#e7c65a;overflow-wrap:anywhere}main button:disabled{opacity:.55}';
 document.head.append(style);
 const header=document.querySelector('header');
-if(header)for(const n of header.childNodes)if(n.nodeType===3)n.textContent=n.textContent.replace(/Version [\d.]+(?: Beta)?/,'Version 6.7 Beta');
+if(header)for(const n of header.childNodes)if(n.nodeType===3)n.textContent=n.textContent.replace(/Version [\d.]+(?: Beta)?/,'Version 6.8 Beta');
 const el=k=>document.getElementById('lv6-'+k);
 const image=el('image'),prompt=el('prompt'),consent=el('consent'),choice=el('character'),sceneChoice=el('scene'),thumb=el('thumb');
 let refs=[],shotRefs=[],thumbnailURL='',lastVideo='',clipList=[],playbackIndex=-1,playing=false,exportCancel=false,exporting=false,outURL='',projectKey='';
@@ -242,6 +242,21 @@ p.innerHTML='<h2>AI Voice &amp; Character Dialogue - V6.2 Beta</h2><p class="hin
 mixer.before(p);
 const $=k=>document.getElementById('l62-'+k),msg=t=>{$('status').textContent=t;};
 let model=null,busy=false,file=null,href='';
+async function synthesizeVoice(text,name,voice,speed){
+if(!text||text.length>400)throw Error('Enter 1 to 400 English characters.');
+if(!['af_heart','af_bella','am_michael','am_adam'].includes(voice))throw Error('Choose a supported AI voice.');
+if(busy)throw Error('Voice generator is already busy.');
+busy=true;controls();
+try{
+if(!model){msg('Loading local AI model. Keep this page visible and use Wi-Fi.');const {KokoroTTS}=await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js');model=await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'q8',device:'wasm'});}
+msg('Generating AI speech on this device...');
+const speech=await model.generate(text,{voice,speed:Math.min(1.3,Math.max(.7,Number(speed)||1))});const blob=await speech.toBlob();
+if(!(blob instanceof Blob)||blob.size<44||blob.size>25*1024*1024)throw Error('Invalid audio result. Try a shorter line.');
+const clean=String(name).replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,50)||'Narrator';
+return new File([blob],clean+'-'+voice+'.wav',{type:'audio/wav'});
+}finally{busy=false;controls();}
+}
+window.LuminosaSpeech=Object.freeze({generate:synthesizeVoice,isBusy:()=>busy});
 $('copy').onclick=()=>{$('text').value=(document.getElementById('lv6-narration')?.value||'').slice(0,400);};
 function controls(){for(const k of ['name','text','copy','voice','speed','generate'])$(k).disabled=busy;$('use').disabled=busy||!file;}
 $('generate').onclick=async()=>{
@@ -249,11 +264,9 @@ if(busy)return;
 const text=$('text').value.trim();if(!text||text.length>400){msg('Enter 1 to 400 English characters.');return;}
 const name=$('name').value.trim().replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,50)||'Narrator';
 const voice=$('voice').value,speed=Math.min(1.3,Math.max(.7,Number($('speed').value)||1));
-busy=true;controls();$('player').pause();
+$('player').pause();
 try{
-if(!model){msg('Loading local AI model. Keep this page visible and use Wi-Fi.');const {KokoroTTS}=await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js');model=await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'q8',device:'wasm'});}
-msg('Generating AI speech on this device...');const speech=await model.generate(text,{voice,speed});const blob=await speech.toBlob();if(!(blob instanceof Blob)||blob.size<44||blob.size>25*1024*1024)throw Error('Invalid audio result. Try a shorter line.');
-const next=new File([blob],name+'-'+voice+'.wav',{type:'audio/wav'});const nextURL=URL.createObjectURL(next);if(href)URL.revokeObjectURL(href);file=next;href=nextURL;$('player').src=href;$('player').hidden=false;$('save').href=href;$('save').download=file.name;$('save').hidden=false;msg('AI voice ready. Play it, download it or use it in your movie.');
+const next=await synthesizeVoice(text,name,voice,speed);const nextURL=URL.createObjectURL(next);if(href)URL.revokeObjectURL(href);file=next;href=nextURL;$('player').src=href;$('player').hidden=false;$('save').href=href;$('save').download=file.name;$('save').hidden=false;msg('AI voice ready. Play it, download it or use it in your movie.');
 }catch(e){msg('AI voice failed: '+(e?.message||String(e))+'. Previous successful audio is preserved. You can still record or import narration.');}finally{busy=false;controls();}
 };
 $('use').onclick=()=>{if(!file||busy)return;const input=document.getElementById('l61-narr');if(!input||input.disabled){msg('Audio mixer busy or unavailable. Stop recording or export first.');return;}try{const dt=new DataTransfer();dt.items.add(file);input.files=dt.files;if(input.files.length!==1||input.files[0].size!==file.size)throw Error('File transfer unavailable');input.dispatchEvent(new Event('change',{bubbles:true}));mixer.scrollIntoView();msg('Voice transferred to audio mixer. Set narration start time there.');}catch(e){msg('Save the WAV and select it under Narration audio in the audio mixer.');}};
@@ -270,16 +283,52 @@ if(document.getElementById('l63'))return;
 const mixer=document.getElementById('l61'),voice=document.getElementById('l62');
 if(!mixer||!voice)return;
 const p=document.createElement('section');p.id='l63';
-p.innerHTML='<h2>Multi-Character Dialogue - V6.4 Beta</h2><p class="hint">Generate a voice above, add it here, then generate the next character. Lines are automatically placed in sequence with a 0.3 second gap. Adjust timing and volume as needed. Up to 20 lines and 180 seconds. This shared dialogue draft is saved locally in this browser when storage is available. Download your mix as a backup. Lip sync is not included.</p><button id="l63-add" type="button">Add current AI voice to dialogue timeline</button><label>Or import dialogue audio<input id="l63-import" type="file" accept="audio/*,.wav,.mp3,.m4a"></label><div id="l63-list"></div><button id="l63-mix" type="button">Build dialogue soundtrack</button><audio id="l63-player" controls hidden style="width:100%"></audio><a id="l63-save" hidden style="color:#d4af37">Download dialogue WAV</a><button id="l63-use" class="secondary" type="button" disabled>Use dialogue soundtrack in movie</button><p id="l63-status" role="status" aria-live="polite">Add your first character voice.</p>';
+p.innerHTML='<h2>Multi-Character Dialogue - V6.8 Beta</h2><p class="hint">Generate a voice above, add it here, then generate the next character. Lines are automatically placed in sequence with a 0.3 second gap. Adjust timing and volume as needed. Up to 20 lines and 180 seconds. This shared dialogue draft is saved locally in this browser when storage is available. Download your mix as a backup. Lip sync is not included.</p><button id="l63-add" type="button">Add current AI voice to dialogue timeline</button><label>Or import dialogue audio<input id="l63-import" type="file" accept="audio/*,.wav,.mp3,.m4a"></label><div id="l63-list"></div><button id="l63-mix" type="button">Build dialogue soundtrack</button><audio id="l63-player" controls hidden style="width:100%"></audio><a id="l63-save" hidden style="color:#d4af37">Download dialogue WAV</a><button id="l63-use" class="secondary" type="button" disabled>Use dialogue soundtrack in movie</button><p id="l63-status" role="status" aria-live="polite">Add your first character voice.</p>';
 mixer.before(p);
 const $=k=>document.getElementById('l63-'+k),msg=t=>{$('status').textContent=t;};
 const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
-const rows=[];let busy=false,file=null,href='',db=null,ready=false,lastVoice='';
+const rows=[];let busy=false,file=null,href='',db=null,ready=false,lastVoice='',batching=false,batchStop=false;
 const note=document.createElement('p');note.className='hint';note.setAttribute('role','status');note.textContent='Opening local dialogue storage...';p.insertBefore(note,$('add'));
 function persist(){if(!ready)return Promise.resolve();const snapshot=rows.map(({name,start,volume,blob})=>({name,start,volume,blob}));note.textContent='Saving dialogue...';return new Promise(resolve=>{try{const tx=db.transaction('drafts','readwrite');tx.objectStore('drafts').put(snapshot,'dialogue');tx.oncomplete=()=>{note.textContent='Dialogue saved on this device ('+snapshot.length+' lines).';resolve();};tx.onabort=()=>{note.textContent='Save failed. Download your soundtrack before closing.';resolve();};}catch(e){note.textContent='Save failed. Download your soundtrack before closing.';resolve();}});}
 const max=180,rate=24000;
+const batch=document.createElement('details');batch.open=true;
+batch.innerHTML='<summary>Batch script to AI dialogue — V6.8</summary><p class="hint">Write one line per character using Name | Voice | Dialogue. Voices: Michael, Bella, Adam or Heart. English only. Generate sequentially on this device. Existing dialogue is kept; remaining lines stay in the editor if a line fails. Up to 20 total lines and 180 seconds. Build and save the soundtrack when done.</p><label>Dialogue script<textarea id="l63-batch-text" rows="9" maxlength="10000" placeholder="Paco | Michael | Look, Liliy!"></textarea></label><button id="l63-batch-example" type="button" class="secondary">Load Episode 6 starter dialogue</button><button id="l63-batch-run" type="button">Generate and append script voices</button><button id="l63-batch-stop" type="button" class="secondary" disabled>Stop after current line</button><p id="l63-batch-status" role="status" aria-live="polite">Ready for a script.</p>';
+p.insertBefore(batch,$('list'));
+function parseBatch(source){
+const voices={michael:'am_michael',bella:'af_bella',adam:'am_adam',heart:'af_heart'};
+return source.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map((line,i)=>{
+const parts=line.split('|');const name=(parts.shift()||'').trim(),key=(parts.shift()||'').trim().toLowerCase(),text=parts.join('|').trim();
+if(!name||name.length>60||!Object.prototype.hasOwnProperty.call(voices,key)||!text||text.length>400)throw Error('Check line '+(i+1)+': Name | Michael, Bella, Adam or Heart | Dialogue (1–400 characters).');
+return {line,name,voice:voices[key],text};
+});
+}
+$('batch-example').onclick=()=>{
+const target=$('batch-text');if(target.value.trim()&&!confirm('Replace the text in this script editor? Existing audio is not changed.'))return;
+target.value=['Narrator | Adam | The storm had passed. Noah’s ark rested on the mountains of Ararat.','Paco | Michael | Liliy, look! Something is moving inside the ark.','Liliy | Bella | Paco, I think Ham is hiding a secret.','Ham | Adam | Easy, little one. You are safe now.','Liliy | Bella | It is a baby dinosaur!','Paco | Michael | This adventure is not over yet.'].join('\n');
+$('batch-status').textContent='Episode 6 starter loaded. Edit the lines or generate them.';
+};
+$('batch-stop').onclick=()=>{batchStop=true;controls();$('batch-status').textContent='Stopping after the current line...';};
+$('batch-run').onclick=async()=>{
+if(busy)return;
+const target=$('batch-text'),status=$('batch-status');let lines;
+try{lines=parseBatch(target.value);if(!lines.length)throw Error('Enter a script first.');if(rows.length+lines.length>20)throw Error('Maximum 20 dialogue lines total.');if(!window.LuminosaSpeech||window.LuminosaSpeech.isBusy())throw Error('Wait for the voice generator to become available.');}catch(e){status.textContent=e.message;return;}
+if(rows.length&&!confirm('Append '+lines.length+' lines to the existing '+rows.length+' dialogue lines?'))return;
+busy=true;batching=true;batchStop=false;controls();let completed=0;
+try{
+for(const item of lines){
+if(batchStop)break;
+status.textContent='Generating '+(completed+1)+' of '+lines.length+': '+item.name+'. Keep the app open.';
+const audio=await window.LuminosaSpeech.generate(item.text,item.name,item.voice,1);
+await add(audio,audio.name);
+completed++;
+target.value=lines.slice(completed).map(x=>x.line).join('\n');
+}
+status.textContent=completed+' of '+lines.length+' lines added. '+(completed===lines.length?'Build dialogue soundtrack below.':'Resume the remaining script when ready.');
+}catch(e){status.textContent='Stopped after '+completed+' line(s): '+e.message+'. Remaining text is ready to retry.';}
+finally{busy=false;batching=false;batchStop=false;controls();}
+};
 const duration=()=>rows.reduce((m,r)=>Math.max(m,r.start+r.buffer.duration),0);
-function controls(){for(const k of ['add','import','mix'])$(k).disabled=busy||(k==='mix'&&!rows.length);$('use').disabled=busy||!file;for(const n of $('list').querySelectorAll('input,button'))n.disabled=busy;}
+function controls(){for(const k of ['add','import','mix'])$(k).disabled=busy||(k==='mix'&&!rows.length);$('use').disabled=busy||!file;for(const n of $('list').querySelectorAll('input,button'))n.disabled=busy;for(const k of ['batch-text','batch-example','batch-run'])$(k).disabled=busy;$('batch-stop').disabled=!batching||batchStop;}
 function invalidate(){file=null;$('player').pause();$('player').removeAttribute('src');$('player').load();$('player').hidden=true;$('save').hidden=true;$('save').removeAttribute('href');if(href)URL.revokeObjectURL(href);href='';controls();}
 function render(){
 const list=$('list');list.replaceChildren();
