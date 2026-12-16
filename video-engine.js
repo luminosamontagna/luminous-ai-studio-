@@ -42,7 +42,7 @@ function mount(){
 if(document.getElementById('luminosa-v6'))return;
 const panel=document.createElement('section');
 panel.id='luminosa-v6';
-panel.innerHTML=`<h2>AI Visual Studio — V7.1 Beta</h2>
+panel.innerHTML=`<h2>AI Visual Studio — V7.2 Beta</h2>
 <p class="hint">Experimental silent clips (0.5-5 seconds). Public Hugging Face provider; authentication, GPU quota and availability may prevent generation. No payment or API token is requested. Use family-friendly prompts and authorized, non-sensitive images.</p>
 <label>Saved character reference<select id="lv6-character"></select></label>
 <button class="secondary" id="lv6-refresh" type="button">Refresh characters and scenes</button>
@@ -88,7 +88,7 @@ const style=document.createElement('style');
 style.textContent='#luminosa-v6 [hidden],main [id^="lv6-"][hidden]{display:none!important}main a[id^="lv6-"]{color:#e7c65a;overflow-wrap:anywhere}main button:disabled{opacity:.55}';
 document.head.append(style);
 const header=document.querySelector('header');
-if(header)for(const n of header.childNodes)if(n.nodeType===3)n.textContent=n.textContent.replace(/Version [\d.]+(?: Beta)?/,'Version 7.1 Beta');
+if(header)for(const n of header.childNodes)if(n.nodeType===3)n.textContent=n.textContent.replace(/Version [\d.]+(?: Beta)?/,'Version 7.2 Beta');
 const el=k=>document.getElementById('lv6-'+k);
 const image=el('image'),prompt=el('prompt'),consent=el('consent'),choice=el('character'),sceneChoice=el('scene'),thumb=el('thumb');
 let refs=[],shotRefs=[],thumbnailURL='',lastVideo='',clipList=[],playbackIndex=-1,playing=false,exportCancel=false,exporting=false,outURL='',projectKey='';
@@ -423,19 +423,19 @@ return ['Create a single cinematic still image, not a collage or a video.','Visu
 function mount(){
 const target=document.getElementById('luminosa-v6');if(!target||document.getElementById('l71-storyboard'))return;
 const panel=document.createElement('details');panel.id='l71-storyboard';panel.open=true;
-panel.innerHTML='<summary>Scene Storyboard &amp; Image Studio — V7.1</summary><p class="hint">Prepare consistent still-image prompts, import scene artwork and reuse it as video input. Images are saved for the current project in this browser. This tool does not generate images from text; create the still with your chosen image tool or use your own artwork. No uploads until you separately authorize AI video generation.</p><button type="button" class="secondary" id="l71-refresh">Refresh project scenes and cast</button><label>Storyboard scene<select id="l71-scene"></select></label><div id="l71-cast"></div><button type="button" id="l71-prepare">Prepare still-image prompt</button><textarea id="l71-prompt" rows="7" placeholder="Your scene image prompt"></textarea><button type="button" class="secondary" id="l71-copy">Copy image prompt</button><label>Import artwork for selected scene<input id="l71-import" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><p class="hint">Up to 40 saved images across projects, 100 MB total, 10 MB per image. Back up important images separately.</p><p id="l71-status" role="status" aria-live="polite">Opening storyboard storage…</p><div id="l71-list"></div>';
+panel.innerHTML='<summary>Scene Storyboard &amp; Image Studio — V7.2</summary><p class="hint">Prepare consistent still-image prompts, import scene artwork and reuse it as video input. Images are saved for the current project in this browser. Try experimental text-to-image below or import your own artwork. The external image provider receives only your approved text prompt, not your reference images. AI video has a separate upload permission.</p><button type="button" class="secondary" id="l71-refresh">Refresh project scenes and cast</button><label>Storyboard scene<select id="l71-scene"></select></label><div id="l71-cast"></div><button type="button" id="l71-prepare">Prepare still-image prompt</button><textarea id="l71-prompt" rows="7" placeholder="Your scene image prompt"></textarea><button type="button" class="secondary" id="l71-copy">Copy image prompt</button><details open><summary>AI Image Generator — experimental</summary><p class="hint">Public FLUX.1 Schnell demo by Black Forest Labs on Hugging Face. Free public GPU quota is limited; no token or payment is requested. Generated images may vary from your character descriptions. This is text-to-image, not reference-image conditioning.</p><label>Image dimensions<select id="l71-image-size"><option value="576,1024">9:16 portrait — 576 × 1024</option><option value="1024,576">16:9 landscape — 1024 × 576</option><option value="768,768">Square — 768 × 768</option></select></label><label>Seed (0–2147483647)<input id="l71-seed" type="number" min="0" max="2147483647" step="1" value="42"></label><label><input id="l71-random" type="checkbox" style="width:auto" checked> Random seed</label><label><input id="l71-image-consent" type="checkbox" style="width:auto"> I authorize sending this text prompt to Black Forest Labs’ public Hugging Face demo. Do not include confidential information.</label><button id="l71-image-generate" type="button">Generate AI scene image</button><button id="l71-image-cancel" type="button" class="secondary" disabled>Stop waiting for image</button><p class="hint">Stopping the wait may not cancel the provider’s server job. No automatic retry.</p><p id="l71-image-status" role="status" aria-live="polite">Ready to test the public image provider.</p><img id="l71-image-result" class="reference" alt="Generated scene artwork" hidden><a id="l71-image-download" hidden>Download generated image</a><button id="l71-image-save" type="button" class="secondary" disabled>Save generated image to storyboard</button><p><a href="https://huggingface.co/spaces/black-forest-labs/FLUX.1-schnell" target="_blank" rel="noopener noreferrer">Open official image demo if direct generation fails</a></p></details><label>Import artwork for selected scene<input id="l71-import" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><p class="hint">Up to 40 saved images across projects, 100 MB total, 10 MB per image. Back up important images separately.</p><p id="l71-status" role="status" aria-live="polite">Opening storyboard storage…</p><div id="l71-list"></div>';
 target.querySelector('h2').after(panel);
 const q=k=>document.getElementById('l71-'+k),msg=t=>q('status').textContent=t;
-let db=null,busy=true,project='',items=[],urls=[],selectedCast=new Set(),shotList=[];
+let db=null,busy=true,project='',items=[],urls=[],selectedCast=new Set(),shotList=[],imageController=null,generatedImage=null,generatedURL='';
 const maxFile=10000000,totalCap=100*1048576;
 const pid=()=>String(id);
-function controls(){q('import').disabled=busy||!db||!q('scene').value;q('refresh').disabled=busy;for(const b of q('list').querySelectorAll('button'))b.disabled=busy;}
+function controls(){q('import').disabled=busy||!db||!q('scene').value;q('refresh').disabled=busy;for(const b of q('list').querySelectorAll('button'))b.disabled=busy;for(const k of ['scene','prepare','prompt','image-size','seed','random','image-consent','image-generate'])q(k).disabled=busy;q('image-cancel').disabled=!imageController;q('image-save').disabled=busy||!db||!generatedImage||generatedImage.project!==pid();for(const b of q('cast').querySelectorAll('input'))b.disabled=busy;}
 function revoke(){for(const u of urls)URL.revokeObjectURL(u);urls=[];}
 function readAll(){return new Promise((resolve,reject)=>{const tx=db.transaction('images','readonly'),r=tx.objectStore('images').getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);tx.onabort=()=>reject(tx.error);});}
 function selectedScene(){const n=Number(q('scene').value)-1;return q('scene').value&&shotList[n]?shotList[n]:null;}
 function refreshOptions(reset=false){
 const old=q('scene').value;shotList=scenes.map(s=>({...s}));q('scene').replaceChildren(new Option('Select a saved scene',''));shotList.forEach((s,i)=>q('scene').add(new Option((i+1)+'. '+s.title,String(i+1))));if(!reset&&shotList[Number(old)-1])q('scene').value=old;else if(shotList.length)q('scene').value='1';
-if(reset){selectedCast=new Set(characters.map((_,i)=>i));q('prompt').value='';}
+if(reset){selectedCast=new Set(characters.map((_,i)=>i));q('prompt').value='';q('image-consent').checked=false;const sizes={'9:16 Vertical':'576,1024','16:9 Widescreen':'1024,576','1:1 Square':'768,768'};q('image-size').value=sizes[document.getElementById('ratio').value]||'576,1024';}
 q('cast').replaceChildren();const title=document.createElement('p');title.textContent='Include character profiles in the prompt:';q('cast').append(title);
 characters.forEach((c,i)=>{const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.style.width='auto';check.checked=selectedCast.has(i);check.onchange=()=>{if(check.checked)selectedCast.add(i);else selectedCast.delete(i);};label.append(check,document.createTextNode(' '+c.name));q('cast').append(label);});
 if(!characters.length){const p=document.createElement('p');p.className='hint';p.textContent='Add characters in Character Studio first, if needed.';q('cast').append(p);}
@@ -460,9 +460,69 @@ try{const dt=new DataTransfer();dt.items.add(new File([item.blob],item.name,{typ
 document.getElementById('lv6-prompt').value=item.description;document.getElementById('lv6-consent').checked=false;msg('Artwork and scene direction transferred. Choose AI video or local camera motion below.');input.scrollIntoView({behavior:'smooth',block:'center'});
 }
 function sync(force=false){if(busy)return;const p=pid();if(force||project!==p){const changed=project!==p;project=p;refreshOptions(changed||force);render();if(db)msg('Storyboard for '+(document.getElementById('title').value||'Untitled project')+'.');}}
-q('refresh').onclick=()=>sync(true);q('scene').onchange=()=>{q('prompt').value='';controls();};
-q('prepare').onclick=()=>{const scene=selectedScene();if(!scene){msg('Save a scene in Scene Director, then refresh.');return;}q('prompt').value=imagePrompt(scene,characters.filter((_,i)=>selectedCast.has(i)),document.getElementById('style').value,document.getElementById('ratio').value);msg('Image prompt ready. Copy it to your image creation tool.');};
+q('refresh').onclick=()=>sync(true);q('scene').onchange=()=>{q('prompt').value='';q('image-consent').checked=false;controls();};
+q('prepare').onclick=()=>{const scene=selectedScene();if(!scene){msg('Save a scene in Scene Director, then refresh.');return;}q('prompt').value=imagePrompt(scene,characters.filter((_,i)=>selectedCast.has(i)),document.getElementById('style').value,document.getElementById('ratio').value);q('image-consent').checked=false;msg('Image prompt ready. Generate a scene image here or copy it to another image tool.');};
 q('copy').onclick=async()=>{if(!q('prompt').value.trim())return;try{await navigator.clipboard.writeText(q('prompt').value);msg('Image prompt copied.');}catch(e){q('prompt').focus();q('prompt').select();msg('Select and copy the prompt manually.');}};
+
+const imageBase='https://black-forest-labs-flux-1-schnell.hf.space';
+function parseImageResult(stream){
+for(const block of stream.split(/\r?\n\r?\n/)){
+const event=block.match(/^event:\s*(.+)$/m)?.[1].trim(),data=block.split(/\r?\n/).filter(x=>x.startsWith('data:')).map(x=>x.slice(5).trim()).join('\n');
+if(event==='error')throw Error('Image provider rejected the job or GPU quota is unavailable.');
+if(event!=='complete')continue;
+const result=JSON.parse(data),image=result?.[0];
+if(!image||typeof image!=='object'||(!image.url&&!image.path))throw Error('Provider did not return an image file.');
+const raw=image.url||imageBase+'/gradio_api/file='+encodeURIComponent(image.path);
+if(typeof raw!=='string'||!raw.startsWith(imageBase+'/gradio_api/file='))throw Error('Unexpected image output URL.');
+return {url:raw,seed:Number.isInteger(result[1])?result[1]:null};
+}
+throw Error('Provider did not return a completed image.');
+}
+async function requestImage(prompt,seed,random,size,controller){
+const [w,h]=size.split(',').map(Number);
+if(![[576,1024],[1024,576],[768,768]].some(([x,y])=>x===w&&y===h))throw Error('Unsupported image dimensions.');
+if(!Number.isInteger(seed)||seed<0||seed>2147483647)throw Error('Invalid seed.');
+if(!prompt.trim()||prompt.length>6000)throw Error('Enter a prompt of 1–6000 characters.');
+async function req(path,opts={}){const r=await fetch(imageBase+path,{...opts,credentials:'omit',redirect:'error',signal:controller.signal});if(!r.ok)throw Error('Image provider HTTP '+r.status);return r;}
+const info=await(await req('/gradio_api/info')).json();
+const endpoint=info?.named_endpoints?.['/infer'];
+if(!endpoint||endpoint.parameters?.length!==6||endpoint.parameters.map(p=>p.parameter_name||'').join(',')!=='prompt,seed,randomize_seed,width,height,num_inference_steps')throw Error('Provider API unavailable or its input signature changed. Open the official demo instead.');
+const job=await(await req('/gradio_api/call/infer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:[prompt,seed,random,w,h,4]})})).json();
+if(typeof job.event_id!=='string'||!job.event_id)throw Error('Image provider did not return a job ID.');
+const result=parseImageResult(await(await req('/gradio_api/call/infer/'+encodeURIComponent(job.event_id))).text());
+const url=new URL(result.url);
+if(url.origin!==imageBase||!url.pathname.startsWith('/gradio_api/file='))throw Error('Unexpected image output URL.');
+const r=await fetch(url.href,{credentials:'omit',redirect:'error',signal:controller.signal});
+if(!r.ok)throw Error('Cannot retrieve generated image.');
+const blob=await r.blob();
+if(!['image/jpeg','image/png','image/webp'].includes(blob.type)||!blob.size||blob.size>maxFile)throw Error('Unexpected or oversized image response.');
+return {blob,seed:result.seed};
+}
+const imageStatus=t=>q('image-status').textContent=t;
+for(const k of ['prompt','image-size','seed','random'])q(k).addEventListener('input',()=>q('image-consent').checked=false);
+q('image-cancel').onclick=()=>{if(imageController){imageController.abort();q('image-cancel').disabled=true;imageStatus('Stopping the wait…');}};
+q('image-generate').onclick=async()=>{
+if(busy)return;const scene=selectedScene(),projectId=pid(),prompt=q('prompt').value.trim(),seed=Number(q('seed').value),random=q('random').checked,size=q('image-size').value;
+if(!scene){imageStatus('Save and select a scene first.');return;}if(!prompt||prompt.length>6000){imageStatus('Prepare a prompt of 1–6000 characters.');return;}if(!q('image-consent').checked){imageStatus('Confirm permission to send this text to the image provider.');return;}
+busy=true;const controller=new AbortController();imageController=controller;controls();q('image-consent').checked=false;
+const timer=setTimeout(()=>controller.abort(),180000);
+try{
+imageStatus('Checking the public image provider, then submitting your prompt. Keep the app open.');
+const result=await requestImage(prompt,seed,random,size,controller);
+if(pid()!==projectId)throw Error('Project changed. Return to your original project and generate again.');
+const url=URL.createObjectURL(result.blob);try{const im=new Image();im.src=url;await im.decode();}catch(e){URL.revokeObjectURL(url);throw Error('Returned image cannot be decoded.');}
+if(generatedURL)URL.revokeObjectURL(generatedURL);generatedURL=url;
+const ext=result.blob.type==='image/png'?'png':result.blob.type==='image/webp'?'webp':'jpg';
+const file=new File([result.blob],'Luminosa-scene-'+Date.now()+'.'+ext,{type:result.blob.type});
+generatedImage={file,scene,project:projectId};
+q('image-result').src=url;q('image-result').hidden=false;q('image-download').href=url;q('image-download').download=file.name;q('image-download').hidden=false;
+if(result.seed!==null)q('seed').value=String(result.seed);
+imageStatus('Image returned. Review it, download it or save it to the storyboard. '+(result.seed!==null?'Seed: '+result.seed+'.':''));
+}catch(e){imageStatus((e.name==='AbortError'?'Stopped or timed out.':e.message)+' Previous successful image is retained. You can use the official demo or import artwork.');}
+finally{clearTimeout(timer);imageController=null;busy=false;controls();sync();}
+};
+q('image-save').onclick=async()=>{if(busy||!db||!generatedImage||generatedImage.project!==pid())return;const result=generatedImage;busy=true;controls();try{await add(result.file,result.scene,result.project);items=await readAll();render();imageStatus('Image saved to this project’s storyboard. Use it for video below.');generatedImage=null;}catch(e){imageStatus(e.message+' Download your image as a backup.');}finally{busy=false;controls();sync();}};
+
 q('import').onchange=async()=>{if(busy)return;const scene=selectedScene(),projectId=pid(),files=Array.from(q('import').files);if(!scene||!files.length)return;busy=true;controls();try{for(const file of files)await add(file,scene,projectId);items=await readAll();render();msg(files.length+' image(s) saved in the storyboard.');}catch(e){try{items=await readAll();render();}catch(_){}msg(e.message+' Earlier images may already be saved.');}finally{q('import').value='';busy=false;controls();sync();}};
 document.addEventListener('click',()=>queueMicrotask(()=>sync()));document.getElementById('importer')?.addEventListener('change',()=>setTimeout(()=>sync(),500));
 controls();(async()=>{try{db=await new Promise((resolve,reject)=>{const r=indexedDB.open('luminosa-storyboard-v71',1);r.onupgradeneeded=()=>r.result.createObjectStore('images',{keyPath:'id'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('Storage blocked.'));});items=await readAll();}catch(e){db=null;msg('Storyboard storage unavailable. You can still prepare image prompts and import images directly in AI Visual Studio.');}finally{busy=false;sync(true);}})();

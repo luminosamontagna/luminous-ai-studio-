@@ -49,7 +49,7 @@ const stages=[
 ['Script Studio','Write and save your movie','script'],
 ['Character Studio','Manage appearance and references','characterName'],
 ['Scene Director','Plan shots and camera directions','sceneTitle'],
-['AI Visual Studio','Storyboard images, AI clips and camera motion','luminosa-v6'],
+['AI Visual Studio','Text-to-image beta, storyboard and AI clips','luminosa-v6'],
 ['Voice Studio','Generate character voices and dialogue','l63'],
 ['Audio & Music Studio','Import music and mix dialogue','l61-music'],
 ['Movie Editor','Arrange clips in your timeline','lv6-list'],
@@ -57,7 +57,7 @@ const stages=[
 ['Media Library','Save and reuse local media','l66'],
 ['Publishing Studio','Prepare your exported file for release','l69-publish'],
 ['Project Library','Open and back up project files','library'],
-['AI Image & Lip Sync','Text-to-image and lip sync planned',null]];
+['Lip Synchronization','Planned — not yet implemented',null]];
 function mode(which){
 const isQuick=which==='quick';
 quick.hidden=!isQuick;pro.hidden=isQuick;
