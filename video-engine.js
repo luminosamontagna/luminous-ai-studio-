@@ -212,3 +212,40 @@ controls();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
 })();
+
+/* Luminosa 6.3 - multi-character dialogue timeline beta */
+(() => {
+'use strict';
+function mount(){
+if(document.getElementById('l63'))return;
+const mixer=document.getElementById('l61'),voice=document.getElementById('l62');
+if(!mixer||!voice)return;
+const p=document.createElement('section');p.id='l63';
+p.innerHTML='<h2>Multi-Character Dialogue - V6.3 Beta</h2><p class="hint">Generate a voice above, add it here, then generate the next character. Lines are automatically placed in sequence with a 0.3 second gap. Adjust timing and volume as needed. Up to 20 lines and 180 seconds. This timeline is session-only; save your mix before closing. Lip sync is not included.</p><button id="l63-add" type="button">Add current AI voice to dialogue timeline</button><label>Or import dialogue audio<input id="l63-import" type="file" accept="audio/*,.wav,.mp3,.m4a"></label><div id="l63-list"></div><button id="l63-mix" type="button">Build dialogue soundtrack</button><audio id="l63-player" controls hidden style="width:100%"></audio><a id="l63-save" hidden style="color:#d4af37">Download dialogue WAV</a><button id="l63-use" class="secondary" type="button" disabled>Use dialogue soundtrack in movie</button><p id="l63-status" role="status" aria-live="polite">Add your first character voice.</p>';
+mixer.before(p);
+const $=k=>document.getElementById('l63-'+k),msg=t=>{$('status').textContent=t;};
+const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+const rows=[];let busy=false,file=null,href='';
+const max=180,rate=24000;
+const duration=()=>rows.reduce((m,r)=>Math.max(m,r.start+r.buffer.duration),0);
+function controls(){for(const k of ['add','import','mix'])$(k).disabled=busy||(k==='mix'&&!rows.length);$('use').disabled=busy||!file;for(const n of $('list').querySelectorAll('input,button'))n.disabled=busy;}
+function invalidate(){file=null;$('player').pause();$('player').removeAttribute('src');$('player').load();$('player').hidden=true;$('save').hidden=true;$('save').removeAttribute('href');if(href)URL.revokeObjectURL(href);href='';controls();}
+function render(){
+const list=$('list');list.replaceChildren();
+rows.forEach((r,i)=>{
+const box=document.createElement('div');box.className='item';
+const title=document.createElement('p');title.textContent=(i+1)+'. '+r.name+' ('+r.buffer.duration.toFixed(2)+' s)';box.append(title);
+for(const [key,label,upper,step] of [['start','Start time (seconds)',180,.1],['volume','Volume (%)',100,1]]){
+const l=document.createElement('label');l.textContent=label;const n=document.createElement('input');n.type='number';n.min='0';n.max=String(upper);n.step=String(step);n.value=String(r[key]);n.onchange=()=>{r[key]=Math.max(0,Math.min(upper,Number(n.value)||0));n.value=String(r[key]);invalidate();msg('Timing or volume changed. Build the soundtrack again.');};l.append(n);box.append(l);}
+const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='Remove line';b.onclick=()=>{rows.splice(i,1);invalidate();render();msg('Line removed.');};box.append(b);list.append(box);
+});controls();}
+async function add(blob,name){if(!Offline)throw Error('Offline audio mixing unavailable.');if(rows.length>=20)throw Error('Maximum 20 lines.');if(!blob.size||blob.size>25*1024*1024)throw Error('Choose audio under 25 MB.');const ctx=new Offline(1,1,rate);const buffer=await ctx.decodeAudioData(await blob.arrayBuffer());const start=rows.length?Math.ceil((duration()+.3)*10)/10:0;if(!buffer.duration||start+buffer.duration>max)throw Error('Dialogue must fit within 180 seconds.');rows.push({name,buffer,start,volume:100});invalidate();render();msg('Added '+name+'. '+rows.length+' line(s), '+duration().toFixed(1)+' seconds.');}
+$('add').onclick=async()=>{if(busy)return;const source=document.getElementById('l62-player'),save=document.getElementById('l62-save');if(!source||source.hidden||!source.src.startsWith('blob:')||!save||save.hidden){msg('Generate an AI voice above first.');return;}const url=source.src,name=save.download||'AI voice';busy=true;controls();try{const r=await fetch(url);if(!r.ok)throw Error('Voice unavailable. Generate it again.');await add(await r.blob(),name);}catch(e){msg(e.message);}finally{busy=false;controls();}};
+$('import').onchange=async()=>{const b=$('import').files[0];if(!b||busy)return;busy=true;controls();try{await add(b,b.name);}catch(e){msg(e.message);}finally{busy=false;$('import').value='';controls();}};
+function wav(buffer){const samples=buffer.getChannelData(0),bytes=new ArrayBuffer(44+samples.length*2),v=new DataView(bytes);const word=(s,o)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};word('RIFF',0);v.setUint32(4,bytes.byteLength-8,true);word('WAVE',8);word('fmt ',12);v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,buffer.sampleRate,true);v.setUint32(28,buffer.sampleRate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);word('data',36);v.setUint32(40,samples.length*2,true);let peak=1;for(const x of samples)peak=Math.max(peak,Math.abs(x));for(let i=0;i<samples.length;i++){const x=samples[i]/peak;v.setInt16(44+i*2,Math.round(x*(x<0?32768:32767)),true);}return new File([bytes],'Luminosa-dialogue.wav',{type:'audio/wav'});}
+$('mix').onclick=async()=>{if(busy||!rows.length)return;busy=true;controls();try{const seconds=duration();if(!Offline||seconds<=0||seconds>max)throw Error('Dialogue must fit within 180 seconds.');msg('Mixing dialogue on this device...');const ctx=new Offline(1,Math.ceil(seconds*rate),rate);for(const r of rows){const src=ctx.createBufferSource(),g=ctx.createGain();src.buffer=r.buffer;g.gain.value=r.volume/100;src.connect(g);g.connect(ctx.destination);src.start(r.start);}const next=wav(await ctx.startRendering());invalidate();file=next;href=URL.createObjectURL(file);$('player').src=href;$('player').hidden=false;$('save').href=href;$('save').download=file.name;$('save').hidden=false;msg('Soundtrack ready: '+seconds.toFixed(1)+' seconds. Choose a movie at least this long.');}catch(e){msg('Mix failed: '+e.message);}finally{busy=false;controls();}};
+$('use').onclick=()=>{if(busy||!file)return;const input=document.getElementById('l61-narr'),offset=document.getElementById('l61-offset');if(!input||!offset||input.disabled||offset.disabled){msg('Audio mixer unavailable or busy.');return;}try{const dt=new DataTransfer();dt.items.add(file);input.files=dt.files;if(input.files.length!==1||input.files[0].size!==file.size)throw Error('Transfer failed');offset.value='0';input.dispatchEvent(new Event('change',{bubbles:true}));msg('Dialogue transferred. Add a video at least '+duration().toFixed(1)+' seconds long and export with sound.');mixer.scrollIntoView();}catch(e){msg('Download dialogue WAV and import it in Narration audio. Set narration start to 0.');}};
+render();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
+})();
