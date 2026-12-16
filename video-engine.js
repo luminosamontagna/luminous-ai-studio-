@@ -58,7 +58,7 @@ panel.innerHTML=`<h2>AI Video Generation - Beta</h2>
 <video id="lv6-video" controls playsinline hidden></video>
 <a id="lv6-download" hidden target="_blank" rel="noopener noreferrer">Open / Save Generated Video</a>
 <button id="lv6-add-generated" class="secondary" type="button" hidden>Add generated clip to timeline</button>
-<p><a href="https://huggingface.co/spaces/zerogpu-aoti/wan2-2-fp8da-aoti-faster" target="_blank" rel="noopener noreferrer">Open provider demo if direct generation fails</a></p>`;
+<button id="lv6-local-motion" class="secondary" type="button">Create local motion clip (no AI or upload)</button><p class="hint">Fallback: gently zoom a still image into a silent clip. Adds it to the timeline. Not AI character animation or lip sync.</p><p><a href="https://huggingface.co/spaces/zerogpu-aoti/wan2-2-fp8da-aoti-faster" target="_blank" rel="noopener noreferrer">Open provider demo if direct generation fails</a></p>`;
 const voice=document.createElement('section');
 voice.innerHTML=`<h2>Voice &amp; Captions - V5</h2>
 <p class="hint">Preview narration using voices available in your browser. Playback only, not audio export. Caption times are based on planned scene durations.</p>
@@ -88,7 +88,7 @@ const style=document.createElement('style');
 style.textContent='#luminosa-v6 [hidden],main [id^="lv6-"][hidden]{display:none!important}main a[id^="lv6-"]{color:#e7c65a;overflow-wrap:anywhere}main button:disabled{opacity:.55}';
 document.head.append(style);
 const header=document.querySelector('header');
-if(header)for(const n of header.childNodes)if(n.nodeType===3)n.textContent=n.textContent.replace(/Version [\d.]+(?: Beta)?/,'Version 6.5 Beta');
+if(header)for(const n of header.childNodes)if(n.nodeType===3)n.textContent=n.textContent.replace(/Version [\d.]+(?: Beta)?/,'Version 6.6 Beta');
 const el=k=>document.getElementById('lv6-'+k);
 const image=el('image'),prompt=el('prompt'),consent=el('consent'),choice=el('character'),sceneChoice=el('scene'),thumb=el('thumb');
 let refs=[],shotRefs=[],thumbnailURL='',lastVideo='',clipList=[],playbackIndex=-1,playing=false,exportCancel=false,exporting=false,outURL='',projectKey='';
@@ -137,6 +137,31 @@ if(clipList.length)timelineStatus.textContent='Restored '+clipList.length+' save
 finally{timelineLoading=false;renderClips();}
 }
 el('ratio').addEventListener('change',()=>{void saveClips();});
+let motionBusy=false;
+el('local-motion').onclick=async()=>{
+if(motionBusy||timelineLoading||exporting)return;
+const btn=el('local-motion'),status=el('status');let url='',stream,rec,frame,timer;
+motionBusy=true;btn.disabled=true;
+try{
+if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)throw Error('Local motion recording unsupported.');
+const ref=choice.value!==''?refs[Number(choice.value)]:null;
+const blob=ref?await(await fetch(ref.image)).blob():image.files[0];
+if(!(blob instanceof Blob)||!blob.type.startsWith('image/')||!blob.size||blob.size>10000000)throw Error('Select an image under 10 MB.');
+if(clipList.length>=30)throw Error('Timeline full.');
+url=URL.createObjectURL(blob);const picture=new Image();
+await new Promise((resolve,reject)=>{picture.onload=resolve;picture.onerror=()=>reject(Error('Cannot open image'));picture.src=url;});
+const canvas=document.createElement('canvas');[canvas.width,canvas.height]=el('ratio').value.split(',').map(Number);
+const ctx=canvas.getContext('2d'),seconds=Math.min(8,Math.max(2,Number(el('duration').value)||4));
+const mime=['video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));if(!mime)throw Error('No compatible encoder.');
+function draw(t){const z=Math.max(canvas.width/picture.naturalWidth,canvas.height/picture.naturalHeight)*(1+.10*t);const w=picture.naturalWidth*z,h=picture.naturalHeight*z;ctx.fillStyle='black';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(picture,(canvas.width-w)/2,(canvas.height-h)/2,w,h);}
+draw(0);stream=canvas.captureStream(24);rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000});const chunks=[];
+const done=new Promise((resolve,reject)=>{rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};rec.onstop=()=>resolve(new Blob(chunks,{type:rec.mimeType||mime}));rec.onerror=e=>reject(e.error||Error('Recording failed'));});done.catch(()=>{});
+rec.start(250);const start=performance.now();status.textContent='Creating motion clip. Keep the page visible.';
+await new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('Motion recording timed out.')),seconds*1000+10000);function tick(now){const t=Math.min(1,(now-start)/(seconds*1000));draw(t);if(t>=1){clearTimeout(timer);resolve();}else frame=requestAnimationFrame(tick);}frame=requestAnimationFrame(tick);});
+rec.stop();const clip=await done;if(!clip.size)throw Error('Empty clip');
+addClip(clip,'Local-motion-'+(clipList.length+1)+(clip.type.includes('mp4')?'.mp4':'.webm'));await saveClips();timelineStatus.textContent='Local motion clip added.';status.textContent='Local motion clip ready in Movie Timeline. No image was uploaded.';
+}catch(e){status.textContent='Local motion: '+e.message;}finally{clearTimeout(timer);cancelAnimationFrame(frame);if(rec&&rec.state!=='inactive')rec.stop();stream?.getTracks().forEach(t=>t.stop());if(url)URL.revokeObjectURL(url);motionBusy=false;btn.disabled=false;}
+};
 function stopPlayback(){playing=false;playbackIndex=-1;player.pause();player.removeAttribute('src');player.load();player.hidden=true;}
 function renderClips(){const list=el('list');list.replaceChildren();clipList.forEach((c,i)=>{const row=document.createElement('div');row.className='item';const label=document.createElement('p');label.textContent=`${i+1}. ${c.name}`;row.append(label);const actions=document.createElement('div');actions.className='row';for(const [title,fn,disabled] of [['Up',()=>swap(i,-1),i===0],['Down',()=>swap(i,1),i===clipList.length-1],['Remove',()=>{stopPlayback();URL.revokeObjectURL(c.url);clipList.splice(i,1);renderClips();void saveClips();},false]]){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=title;b.disabled=exporting||timelineLoading||disabled;b.onclick=fn;actions.append(b);}row.append(actions);const save=document.createElement('a');save.href=c.url;save.download=c.name;save.textContent='Save original clip';save.style.color='#d4af37';row.append(save);list.append(row);});el('export').disabled=timelineLoading||exporting||!clipList.length;el('play-all').disabled=timelineLoading||exporting||!clipList.length;el('clips').disabled=timelineLoading||exporting;el('ratio').disabled=timelineLoading||exporting;el('add-generated').disabled=timelineLoading||exporting;el('cancel').disabled=!exporting;}
 function swap(i,delta){stopPlayback();[clipList[i],clipList[i+delta]]=[clipList[i+delta],clipList[i]];renderClips();void saveClips();}
@@ -146,7 +171,7 @@ el('add-generated').onclick=async()=>{const href=lastVideo;if(!href||exporting||
 async function playNext(){if(!playing)return;playbackIndex++;if(playbackIndex>=clipList.length){playing=false;timelineStatus.textContent='Timeline playback finished.';return;}player.hidden=false;player.src=clipList[playbackIndex].url;try{await player.play();}catch(e){playing=false;timelineStatus.textContent='Playback blocked. Tap the video play button.';}}
 player.onended=playNext;el('play-all').onclick=()=>{stopPlayback();playing=true;playNext();};
 el('cancel').onclick=()=>{exportCancel=true;};
-el('export').onclick=async()=>{if(exporting||!clipList.length)return;if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){timelineStatus.textContent='This browser cannot export combined videos. Timeline playback remains available.';return;}stopPlayback();exporting=true;exportCancel=false;renderClips();const snapshot=[...clipList];const canvas=document.createElement('canvas');[canvas.width,canvas.height]=el('ratio').value.split(',').map(Number);const ctx=canvas.getContext('2d');let recorder,stream,source,done;try{const mime=['video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));if(!mime)throw Error('No supported video encoder.');stream=canvas.captureStream(24);recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000});const chunks=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};done=new Promise((resolve,reject)=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:recorder.mimeType||mime}));recorder.onerror=e=>reject(e.error||Error('Encoding failed.'));});done.catch(()=>{});ctx.fillStyle='black';ctx.fillRect(0,0,canvas.width,canvas.height);recorder.start(500);
+el('export').onclick=async()=>{if(exporting||motionBusy||!clipList.length)return;if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){timelineStatus.textContent='This browser cannot export combined videos. Timeline playback remains available.';return;}stopPlayback();exporting=true;exportCancel=false;renderClips();const snapshot=[...clipList];const canvas=document.createElement('canvas');[canvas.width,canvas.height]=el('ratio').value.split(',').map(Number);const ctx=canvas.getContext('2d');let recorder,stream,source,done;try{const mime=['video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));if(!mime)throw Error('No supported video encoder.');stream=canvas.captureStream(24);recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000});const chunks=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};done=new Promise((resolve,reject)=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:recorder.mimeType||mime}));recorder.onerror=e=>reject(e.error||Error('Encoding failed.'));});done.catch(()=>{});ctx.fillStyle='black';ctx.fillRect(0,0,canvas.width,canvas.height);recorder.start(500);
 for(let i=0;i<snapshot.length;i++){if(exportCancel)throw Error('Export cancelled.');timelineStatus.textContent=`Recording clip ${i+1} of ${snapshot.length} in real time...`;source=document.createElement('video');source.muted=true;source.playsInline=true;source.preload='auto';source.src=snapshot[i].url;await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Clip loading timed out.')),15000);source.onloadeddata=()=>{clearTimeout(timer);resolve();};source.onerror=()=>{clearTimeout(timer);reject(Error('Unsupported clip: '+snapshot[i].name));};if(source.readyState>=2){clearTimeout(timer);resolve();}});if(!Number.isFinite(source.duration)||source.duration>180)throw Error('Each clip must be no longer than 3 minutes.');if(exportCancel)throw Error('Export cancelled.');await source.play();await new Promise((resolve,reject)=>{let frame=0;const timer=setTimeout(()=>finish(Error('Clip playback timed out.')),Math.max(15000,source.duration*1000+10000));function finish(err){clearTimeout(timer);cancelAnimationFrame(frame);source.pause();err?reject(err):resolve();}function draw(){if(exportCancel){finish(Error('Export cancelled.'));return;}const w=source.videoWidth,h=source.videoHeight,scale=Math.min(canvas.width/w,canvas.height/h);ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(source,(canvas.width-w*scale)/2,(canvas.height-h*scale)/2,w*scale,h*scale);if(source.ended){finish();return;}frame=requestAnimationFrame(draw);}draw();});source.removeAttribute('src');source.load();source=null;}
 recorder.stop();const blob=await done;if(!blob.size)throw Error('Encoder returned no video.');if(outURL)URL.revokeObjectURL(outURL);outURL=URL.createObjectURL(blob);el('output').src=outURL;el('output').hidden=false;el('output-link').href=outURL;el('output-link').download='Luminosa-movie.'+(blob.type.includes('mp4')?'mp4':'webm');el('output-link').hidden=false;timelineStatus.textContent='Silent combined video ready. Save it to Files.';}catch(e){timelineStatus.textContent=e.message;}finally{if(source){source.pause();source.removeAttribute('src');source.load();}if(recorder&&recorder.state!=='inactive')recorder.stop();stream?.getTracks().forEach(t=>t.stop());exporting=false;renderClips();}};
 renderClips();void restoreClips();
@@ -187,6 +212,7 @@ const tracks=[];for(const [b,gain,offset] of [[narr,1,Math.max(0,Number($('offse
 video=document.createElement('video');video.muted=true;video.playsInline=true;video.preload='auto';video.src=file?(localURL=URL.createObjectURL(file)):old.src;
 await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('Video load timed out.')),15000);video.onloadeddata=()=>{clearTimeout(t);resolve();};video.onerror=()=>{clearTimeout(t);reject(Error('Video cannot be decoded.'));};if(video.readyState>=2){clearTimeout(t);resolve();}});
 if(!Number.isFinite(video.duration)||video.duration<=0||video.duration>180)throw Error('Choose a video between 0 and 180 seconds.');
+if(narr&&tracks[0].offset+tracks[0].buffer.duration>video.duration+.15&&!window.confirm('Narration is longer than this movie and will be cut off. Export anyway?'))throw Error('Export stopped. Add more video or shorten narration.');
 if(!video.videoWidth||!video.videoHeight)throw Error('Video dimensions unavailable.');
 if(tracks.every(t=>t.offset>=video.duration||t.gain===0))throw Error('Audio starts beyond the movie or volume is zero.');
 if(cancel)throw Error('Cancelled.');
@@ -279,6 +305,47 @@ if(!Array.isArray(saved)||saved.length>20)throw Error('Invalid draft');
 const restored=[];for(const r of saved){if(!(r.blob instanceof Blob)||!Offline)throw Error('Saved audio unavailable');const ctx=new Offline(1,1,rate);const buffer=await ctx.decodeAudioData(await r.blob.arrayBuffer());restored.push({name:String(r.name),start:Math.max(0,Math.min(180,Number(r.start)||0)),volume:Math.max(0,Math.min(100,Number(r.volume)||0)),blob:r.blob,buffer});}
 rows.push(...restored);ready=true;note.textContent='Dialogue saved on this device ('+rows.length+' lines).';if(rows.length)msg('Saved dialogue restored. Build your soundtrack again.');
 }catch(e){note.textContent='Local storage unavailable. Changes are temporary; download your soundtrack.';}finally{busy=false;render();}})();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
+})();
+
+/* Luminosa 6.6 - local media library */
+(()=>{
+'use strict';
+function mount(){
+if(document.getElementById('l66'))return;
+const mixer=document.getElementById('l61');if(!mixer)return;
+const p=document.createElement('section');p.id='l66';
+p.innerHTML='<h2>Media Library - V6.6 Beta</h2><p class="hint">Save selected media locally in this browser for reuse. Shared library: 40 files, 250 MB total, 100 MB per video, 25 MB per audio. Download important work as a backup. Browser storage can be cleared.</p><label>Import video or audio<input id="l66-import" type="file" accept="video/*,audio/*,.wav,.mp3,.m4a,.mp4,.webm" multiple></label><label>Save current output<select id="l66-source"><option value="lv6-video">AI generated video</option><option value="l62-player">AI character voice</option><option value="l63-player">Dialogue soundtrack</option><option value="l61-audio">Narration</option><option value="lv6-output">Silent movie</option><option value="l61-result">Completed movie with sound</option></select></label><button id="l66-capture" type="button">Save selected output to library</button><p id="l66-status" role="status" aria-live="polite">Opening library...</p><div id="l66-list"></div><video id="l66-video" controls playsinline hidden></video><audio id="l66-audio" controls hidden style="width:100%"></audio>';
+mixer.after(p);
+const $=k=>document.getElementById('l66-'+k),msg=t=>{$('status').textContent=t;};
+let db=null,items=[],busy=true,previewURL='';
+const cap=250*1048576;
+function controls(){for(const k of ['import','capture','source'])$(k).disabled=busy||!db;for(const b of $('list').querySelectorAll('button'))b.disabled=busy||!db;}
+function previewOff(){for(const k of ['video','audio']){const a=$(k);a.pause();a.removeAttribute('src');a.load();a.hidden=true;}if(previewURL)URL.revokeObjectURL(previewURL);previewURL='';}
+function readAll(){return new Promise((resolve,reject)=>{const t=db.transaction('media','readonly'),q=t.objectStore('media').getAll();q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);t.onabort=()=>reject(t.error);});}
+function info(){return items.length+' files · '+(items.reduce((n,x)=>n+x.blob.size,0)/1048576).toFixed(1)+' MB saved locally.';}
+function ext(b,kind){return b.type.includes('wav')?'wav':b.type.includes('mpeg')?'mp3':b.type.includes('webm')?'webm':kind==='audio'?'m4a':'mp4';}
+function kindOf(b){if(b.type.startsWith('audio/'))return 'audio';if(b.type.startsWith('video/'))return 'video';if(/\.(wav|mp3|m4a|aac)$/i.test(b.name||''))return 'audio';if(/\.(mp4|mov|webm)$/i.test(b.name||''))return 'video';return '';}
+async function save(blob,name,kind){
+if(!(blob instanceof Blob)||!blob.size||!['audio','video'].includes(kind)||blob.size>(kind==='audio'?25:100)*1048576)throw Error('Unsupported or oversized media file.');
+const item={id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2),name:String(name||('Luminosa-'+kind+'.'+ext(blob,kind))).slice(0,160),kind,blob,created:Date.now()};
+await new Promise((resolve,reject)=>{const t=db.transaction('media','readwrite'),store=t.objectStore('media'),q=store.getAll();let problem='';q.onsuccess=()=>{const all=q.result;if(all.length>=40||all.reduce((n,x)=>n+x.blob.size,0)+blob.size>cap){problem='Library full. Download and remove unused media.';t.abort();return;}store.put(item);};t.oncomplete=resolve;t.onabort=()=>reject(Error(problem||t.error?.message||'Storage failed'));});
+items=await readAll();render();
+}
+function transfer(item,target){const input=document.getElementById(target);if(!input||input.disabled)throw Error('Target busy or unavailable.');const dt=new DataTransfer();dt.items.add(new File([item.blob],item.name,{type:item.blob.type}));input.files=dt.files;if(input.files.length!==1||input.files[0].size!==item.blob.size)throw Error('Transfer unavailable. Download and import manually.');input.dispatchEvent(new Event('change',{bubbles:true}));input.closest('section')?.scrollIntoView();}
+function downloadItem(item){const url=URL.createObjectURL(item.blob),a=document.createElement('a');a.href=url;a.download=item.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+async function remove(item){if(!confirm('Remove this saved library copy?'))return;previewOff();await new Promise((resolve,reject)=>{const t=db.transaction('media','readwrite');t.objectStore('media').delete(item.id);t.oncomplete=resolve;t.onabort=()=>reject(t.error);});items=await readAll();render();}
+function render(){
+const list=$('list');list.replaceChildren();items.sort((a,b)=>b.created-a.created);
+for(const item of items){const box=document.createElement('div');box.className='item';const label=document.createElement('p');label.textContent=item.name+' · '+item.kind+' · '+(item.blob.size/1048576).toFixed(2)+' MB';box.append(label);
+const actions=[['Preview',()=>{previewOff();previewURL=URL.createObjectURL(item.blob);const a=$(item.kind);a.src=previewURL;a.hidden=false;a.scrollIntoView();}],['Download',()=>downloadItem(item)],...(item.kind==='video'?[['Add to movie timeline',()=>transfer(item,'lv6-clips')],['Use as movie video',()=>transfer(item,'l61-video')]]:[['Use as narration',()=>transfer(item,'l61-narr')],['Use as music',()=>transfer(item,'l61-music')],['Add to dialogue',()=>transfer(item,'l63-import')]]),['Remove library copy',()=>remove(item)]];
+for(const [name,action] of actions){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=name;b.onclick=async()=>{if(busy)return;busy=true;controls();try{await action();msg(info());}catch(e){msg(e?.message||'Media action failed.');}finally{busy=false;controls();}};box.append(b);}list.append(box);}
+controls();}
+$('import').onchange=async()=>{if(busy)return;busy=true;controls();try{for(const f of $('import').files)await save(f,f.name,kindOf(f));msg(info());}catch(e){msg(e.message+' Earlier files may already be saved.');}finally{$('import').value='';busy=false;controls();}};
+$('capture').onclick=async()=>{if(busy)return;busy=true;controls();try{const key=$('source').value,a=document.getElementById(key);if(!a||a.hidden||!a.src)throw Error('Create the selected output first.');const url=new URL(a.src);if(url.protocol!=='blob:'&&(key!=='lv6-video'||url.origin!=='https://zerogpu-aoti-wan2-2-fp8da-aoti-faster.hf.space'))throw Error('Unsupported output source.');const r=await fetch(url.href,{credentials:'omit'});if(!r.ok)throw Error('Output unavailable. Download and import manually.');const b=await r.blob(),kind=a.tagName==='VIDEO'?'video':'audio';if(b.type&&!b.type.startsWith(kind+'/')&&b.type!=='application/octet-stream')throw Error('Unexpected media response.');const links={'l62-player':'l62-save','l63-player':'l63-save','l61-audio':'l61-save','lv6-output':'lv6-output-link','l61-result':'l61-download'};const name=document.getElementById(links[key]||'')?.download||'Luminosa-'+key+'-'+Date.now()+'.'+ext(b,kind);await save(b,name,kind);msg(info());}catch(e){msg(e.message);}finally{busy=false;controls();}};
+controls();
+(async()=>{try{if(!window.indexedDB)throw Error('Storage unavailable');db=await new Promise((resolve,reject)=>{const q=indexedDB.open('luminosa-library-v66',1);q.onupgradeneeded=()=>{if(!q.result.objectStoreNames.contains('media'))q.result.createObjectStore('media',{keyPath:'id'});};q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);q.onblocked=()=>reject(Error('Storage blocked'));});items=await readAll();render();msg(info());}catch(e){db=null;msg('Library unavailable. Download important media directly.');}finally{busy=false;controls();}})();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
 })();
