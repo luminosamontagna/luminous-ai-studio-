@@ -48,6 +48,7 @@ if(old&&old.querySelector('h2')?.textContent==='Production shortcuts')old.hidden
 const stages=[
 ['Script Studio','Write and save your movie','script'],
 ['Character Studio','Manage appearance and references','characterName'],
+['Master Character Library','Reuse and import character profiles','l75-library'],
 ['Scene Director','Plan shots and camera directions','sceneTitle'],
 ['AI Visual Studio','Text-to-image beta, storyboard and AI clips','luminosa-v6'],
 ['Hybrid Director','Queue and save approved AI video shots','l74-queue'],
