@@ -88,7 +88,7 @@ const style=document.createElement('style');
 style.textContent='#luminosa-v6 [hidden],main [id^="lv6-"][hidden]{display:none!important}main a[id^="lv6-"]{color:#e7c65a;overflow-wrap:anywhere}main button:disabled{opacity:.55}';
 document.head.append(style);
 const header=document.querySelector('header');
-if(header)for(const n of header.childNodes)if(n.nodeType===3)n.textContent=n.textContent.replace(/Version [\d.]+(?: Beta)?/,'Version 7.6 Beta');
+if(header)for(const n of header.childNodes)if(n.nodeType===3)n.textContent=n.textContent.replace(/Version [\d.]+(?: Beta)?/,'Version 7.7 Beta');
 const el=k=>document.getElementById('lv6-'+k);
 const image=el('image'),prompt=el('prompt'),consent=el('consent'),choice=el('character'),sceneChoice=el('scene'),thumb=el('thumb');
 let refs=[],shotRefs=[],thumbnailURL='',lastVideo='',clipList=[],playbackIndex=-1,playing=false,exportCancel=false,exporting=false,outURL='',projectKey='',lastJob=null,copyingGenerated=false,generatingVideo=false,localVideoURL='',batchActive=false;
@@ -520,6 +520,7 @@ status.textContent=completed+' of '+lines.length+' lines added. '+(completed===l
 finally{busy=false;batching=false;batchStop=false;controls();}
 };
 const duration=()=>rows.reduce((m,r)=>Math.max(m,r.start+r.buffer.duration),0);
+window.LuminosaDialogue=Object.freeze({list:()=>busy?[]:rows.map((r,i)=>({index:i,name:r.name,duration:r.buffer.duration})),get:(i)=>{if(busy||!rows[i])throw Error('Saved dialogue unavailable. Refresh the speaking studio.');const r=rows[i];return new File([wav(r.buffer)],r.name.replace(/\.[^.]+$/,'')+'.wav',{type:'audio/wav'});}});
 function controls(){for(const k of ['add','import','mix'])$(k).disabled=busy||(k==='mix'&&!rows.length);$('use').disabled=busy||!file;for(const n of $('list').querySelectorAll('input,button'))n.disabled=busy;for(const k of ['batch-text','batch-example','batch-run'])$(k).disabled=busy;$('batch-stop').disabled=!batching||batchStop;}
 function invalidate(){file=null;$('player').pause();$('player').removeAttribute('src');$('player').load();$('player').hidden=true;$('save').hidden=true;$('save').removeAttribute('href');if(href)URL.revokeObjectURL(href);href='';controls();}
 function render(){
@@ -574,6 +575,7 @@ const item={id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random(
 await new Promise((resolve,reject)=>{const t=db.transaction('media','readwrite'),store=t.objectStore('media'),q=store.getAll();let problem='';q.onsuccess=()=>{const all=q.result;if(all.length>=40||all.reduce((n,x)=>n+x.blob.size,0)+blob.size>cap){problem='Library full. Download and remove unused media.';t.abort();return;}store.put(item);};t.oncomplete=resolve;t.onabort=()=>reject(Error(problem||t.error?.message||'Storage failed'));});
 items=await readAll();render();
 }
+window.LuminosaMedia=Object.freeze({saveVideo:async(blob,name)=>{if(busy||!db)throw Error('Media library busy or unavailable. Download the video as a backup.');busy=true;controls();try{await save(blob,name,'video');msg(info());}finally{busy=false;controls();}}});
 function transfer(item,target){const input=document.getElementById(target);if(!input||input.disabled)throw Error('Target busy or unavailable.');const dt=new DataTransfer();dt.items.add(new File([item.blob],item.name,{type:item.blob.type}));input.files=dt.files;if(input.files.length!==1||input.files[0].size!==item.blob.size)throw Error('Transfer unavailable. Download and import manually.');input.dispatchEvent(new Event('change',{bubbles:true}));input.closest('section')?.scrollIntoView();}
 function downloadItem(item){const url=URL.createObjectURL(item.blob),a=document.createElement('a');a.href=url;a.download=item.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
 async function remove(item){if(!confirm('Remove this saved library copy?'))return;previewOff();await new Promise((resolve,reject)=>{const t=db.transaction('media','readwrite');t.objectStore('media').delete(item.id);t.oncomplete=resolve;t.onabort=()=>reject(t.error);});items=await readAll();render();}

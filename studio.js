@@ -54,6 +54,7 @@ const stages=[
 ['AI Visual Studio','Text-to-image beta, storyboard and AI clips','luminosa-v6'],
 ['Hybrid Director','Queue and save approved AI video shots','l74-queue'],
 ['Voice Studio','Generate character voices and dialogue','l63'],
+['Speaking Character Studio','Test audio-driven facial animation','l77'],
 ['Audio & Music Studio','Import music and mix dialogue','l61-music'],
 ['Movie Editor','Arrange clips in your timeline','lv6-list'],
 ['Render Studio','Check duration, add credits and export','l61-export'],
